@@ -59,6 +59,10 @@ import {
   UpdateLessonUseCase,
   UpdateModuleUseCase,
   UpdatePathUseCase,
+  PublishPathUseCase,
+  PublishCourseUseCase,
+  PublishModuleUseCase,
+  PublishLessonUseCase,
   type AuthUser,
 } from '@qalam/application';
 import { AdminPolicy } from '@qalam/domain';
@@ -199,6 +203,10 @@ export interface AdminContainer {
   deleteQuestion: DeleteQuestionUseCase;
   generateStudyGuide: GenerateStudyGuideUseCase;
   setStudyGuide: SetStudyGuideUseCase;
+  publishPath: PublishPathUseCase;
+  publishCourse: PublishCourseUseCase;
+  publishModule: PublishModuleUseCase;
+  publishLesson: PublishLessonUseCase;
 }
 
 export async function getAdminContainer(): Promise<AdminContainer> {
@@ -210,8 +218,8 @@ export async function getAdminContainer(): Promise<AdminContainer> {
     actor,
     checkAdmin: new CheckAdminUseCase(deps),
     createUploadTicket: new CreateUploadTicketUseCase({ policy: deps.policy, uploads: buildUploadSigner() }),
-    listPaths: new ListLearningPathsUseCase(deps.paths),
-    getPath: new GetLearningPathUseCase(deps.paths, deps.concepts),
+    listPaths: new ListLearningPathsUseCase(deps.paths, { onlyPublished: false }),
+    getPath: new GetLearningPathUseCase(deps.paths, deps.concepts, { onlyPublished: false }),
     listConcepts: new ListConceptsUseCase(deps),
     createPath: new CreatePathUseCase(deps),
     updatePath: new UpdatePathUseCase(deps),
@@ -264,5 +272,9 @@ export async function getAdminContainer(): Promise<AdminContainer> {
     deleteQuestion: new DeleteQuestionUseCase(deps),
     generateStudyGuide: new GenerateStudyGuideUseCase(deps),
     setStudyGuide: new SetStudyGuideUseCase(deps),
+    publishPath: new PublishPathUseCase(deps),
+    publishCourse: new PublishCourseUseCase(deps),
+    publishModule: new PublishModuleUseCase(deps),
+    publishLesson: new PublishLessonUseCase(deps),
   };
 }

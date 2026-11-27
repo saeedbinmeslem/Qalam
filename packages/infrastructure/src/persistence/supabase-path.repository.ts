@@ -52,6 +52,7 @@ export interface LessonRow {
   notes?: string | null;
   media_url?: string | null;
   study_guide?: string | null;
+  is_published?: boolean | null;
   order_index: number;
 }
 
@@ -60,6 +61,7 @@ export interface ModuleRow {
   title: string;
   description: string | null;
   order_index: number;
+  is_published?: boolean | null;
   lessons: LessonRow[] | null;
 }
 
@@ -70,6 +72,7 @@ export interface CourseRow {
   description: string | null;
   order_index: number;
   cover_url?: string | null;
+  is_published?: boolean | null;
   modules: ModuleRow[] | null;
 }
 
@@ -82,6 +85,7 @@ export interface PathRow {
   cover_url?: string | null;
   created_at: string;
   updated_at: string;
+  is_published?: boolean | null;
   courses: CourseRow[] | null;
 }
 
@@ -98,6 +102,7 @@ export function mapPathRow(row: PathRow): LearningPath {
     coverUrl: row.cover_url ?? undefined,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
+    isPublished: row.is_published ?? false,
   });
 
   for (const courseRow of row.courses ?? []) {
@@ -108,6 +113,7 @@ export function mapPathRow(row: PathRow): LearningPath {
       description: courseRow.description ?? '',
       orderIndex: courseRow.order_index,
       coverUrl: courseRow.cover_url ?? undefined,
+      isPublished: courseRow.is_published ?? false,
     });
     for (const moduleRow of courseRow.modules ?? []) {
       const module = new Module({
@@ -115,6 +121,7 @@ export function mapPathRow(row: PathRow): LearningPath {
         title: moduleRow.title,
         description: moduleRow.description ?? '',
         orderIndex: moduleRow.order_index,
+        isPublished: moduleRow.is_published ?? false,
       });
       const lessons = [...(moduleRow.lessons ?? [])].sort((a, b) => a.order_index - b.order_index);
       for (const l of lessons) {
@@ -135,6 +142,7 @@ export function mapPathRow(row: PathRow): LearningPath {
             notes: l.notes ?? undefined,
             mediaUrl: l.media_url ?? undefined,
             studyGuide: l.study_guide ?? undefined,
+            isPublished: l.is_published ?? l.reviewed_by_human ?? false,
           }),
         );
       }
@@ -161,6 +169,7 @@ function toLessonRow(l: Lesson, moduleId: string, orderIndex: number): Record<st
     notes: l.notes ?? null,
     media_url: l.mediaUrl ?? null,
     study_guide: l.studyGuide ?? null,
+    is_published: l.isPublished,
     order_index: orderIndex,
   };
 }
@@ -177,6 +186,7 @@ export class SupabasePathRepository implements PathRepositoryPort {
         target_goal: path.targetGoal,
         subject: path.subject,
         cover_url: path.coverUrl ?? null,
+        is_published: path.isPublished,
         updated_at: new Date().toISOString(),
       },
     ]);
@@ -189,6 +199,7 @@ export class SupabasePathRepository implements PathRepositoryPort {
         title: c.title,
         description: c.description,
         cover_url: c.coverUrl ?? null,
+        is_published: c.isPublished,
         order_index: c.orderIndex,
       })),
     );
@@ -199,6 +210,7 @@ export class SupabasePathRepository implements PathRepositoryPort {
         course_id,
         title: m.title,
         description: m.description,
+        is_published: m.isPublished,
         order_index: m.orderIndex,
       })),
     );

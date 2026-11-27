@@ -8,6 +8,7 @@ import {
   GetConceptDetailUseCase,
   GetConceptMapUseCase,
   GetLearnerDashboardUseCase,
+  GetStudentAchievementsUseCase,
   SearchLessonLibraryUseCase,
   GetDiagnosticResultUseCase,
   GetDiagnosticUseCase,
@@ -86,11 +87,12 @@ export interface Container {
   recordLearningEvent: RecordLearningEventUseCase;
   /** وكيل التعلّم: القواعد حتمية، والنموذج اللغوي اختياري لصياغة الشرح فقط */
   learningAgent: LearningAgent;
-  /** أقسام المنصة: المكتبة، خريطة المفاهيم، لوحة المتعلم */
+  /** أقسام المنصة: المكتبة، خريطة المفاهيم، لوحة المتعلم، ولوحة الإنجازات */
   searchLessonLibrary: SearchLessonLibraryUseCase;
   getConceptMap: GetConceptMapUseCase;
   getConceptDetail: GetConceptDetailUseCase;
   getLearnerDashboard: GetLearnerDashboardUseCase;
+  getStudentAchievements: GetStudentAchievementsUseCase;
 }
 
 function assemble(
@@ -123,15 +125,16 @@ function assemble(
     getQuizResult: new GetQuizResultUseCase(questions),
     submitQuiz: new SubmitQuizUseCase(questions, events, systemClock),
     getPathProgress: new GetPathProgressUseCase(paths, events),
-    getLearningPath: new GetLearningPathUseCase(paths, concepts),
-    getLesson: new GetLessonUseCase(paths),
-    listLearningPaths: new ListLearningPathsUseCase(paths),
+    getLearningPath: new GetLearningPathUseCase(paths, concepts, { onlyPublished: true }),
+    getLesson: new GetLessonUseCase(paths, { onlyPublished: true }),
+    listLearningPaths: new ListLearningPathsUseCase(paths, { onlyPublished: true }),
     recordLearningEvent: new RecordLearningEventUseCase(events, systemClock),
     learningAgent,
     searchLessonLibrary: new SearchLessonLibraryUseCase(paths),
     getConceptMap: new GetConceptMapUseCase(concepts, paths),
     getConceptDetail: new GetConceptDetailUseCase(concepts, paths),
     getLearnerDashboard: new GetLearnerDashboardUseCase(paths, events, learningAgent),
+    getStudentAchievements: new GetStudentAchievementsUseCase(paths, events, concepts, systemClock),
   };
 }
 

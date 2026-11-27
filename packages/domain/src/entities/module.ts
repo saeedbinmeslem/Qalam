@@ -19,6 +19,8 @@ export interface ModuleProps {
   orderIndex: number;
   /** الدروس المندرجة تحت هذه الوحدة */
   lessons?: Lesson[];
+  /** هل الوحدة معتمدة للنشر؟ الافتراضي: false (كل مستوى يُعتمد بشكل مستقل) */
+  isPublished?: boolean;
 }
 
 export class Module {
@@ -26,6 +28,7 @@ export class Module {
   readonly title: string;
   readonly description: string;
   readonly orderIndex: number;
+  readonly isPublished: boolean;
   private _lessons: Lesson[];
 
   constructor(props: ModuleProps) {
@@ -42,6 +45,7 @@ export class Module {
     this.description = props.description.trim();
     this.orderIndex = props.orderIndex;
     this._lessons = [...(props.lessons ?? [])];
+    this.isPublished = props.isPublished ?? false;
   }
 
   /**
@@ -106,6 +110,7 @@ export class Module {
       description: details.description,
       orderIndex: this.orderIndex,
       lessons: this._lessons,
+      isPublished: this.isPublished,
     });
   }
 
@@ -116,6 +121,44 @@ export class Module {
       description: this.description,
       orderIndex,
       lessons: this._lessons,
+      isPublished: this.isPublished,
+    });
+  }
+
+  /** اعتماد الوحدة للنشر (نسخة جديدة) */
+  publish(): Module {
+    return new Module({
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      orderIndex: this.orderIndex,
+      lessons: [...this._lessons],
+      isPublished: true,
+    });
+  }
+
+  /** إلغاء اعتماد الوحدة (نسخة جديدة) */
+  unpublish(): Module {
+    return new Module({
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      orderIndex: this.orderIndex,
+      lessons: [...this._lessons],
+      isPublished: false,
+    });
+  }
+
+  /** نسخة مقصورة على الدروس المعتمدة للنشر فقط؛ إن كانت الوحدة غير معتمدة تعيد null */
+  toPublishedView(): Module | null {
+    if (!this.isPublished) return null;
+    return new Module({
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      orderIndex: this.orderIndex,
+      isPublished: this.isPublished,
+      lessons: this._lessons.filter((l) => l.isPublished),
     });
   }
 

@@ -22,6 +22,8 @@ export interface CourseProps {
   /** صورة غلاف الكورس (رابط Cloudinary)، وإن غابت يظهر غلاف الحرف */
   coverUrl?: string | undefined;
   modules?: Module[];
+  /** هل الكورس معتمد للنشر؟ الافتراضي: false (كل مستوى يُعتمد بشكل مستقل) */
+  isPublished?: boolean;
 }
 
 export class Course {
@@ -31,6 +33,7 @@ export class Course {
   readonly description: string;
   readonly orderIndex: number;
   readonly coverUrl: string | undefined;
+  readonly isPublished: boolean;
   private _modules: Module[];
 
   constructor(props: CourseProps) {
@@ -47,6 +50,7 @@ export class Course {
     this.orderIndex = props.orderIndex;
     this.coverUrl = normalizeCoverUrl(props.coverUrl);
     this._modules = [...(props.modules ?? [])].sort((a, b) => a.orderIndex - b.orderIndex);
+    this.isPublished = props.isPublished ?? false;
   }
 
   /** وحدات الكورس مرتبة (ترتيبها داخل الكورس) */
@@ -117,6 +121,7 @@ export class Course {
       orderIndex: this.orderIndex,
       coverUrl: details.coverUrl === undefined ? this.coverUrl : details.coverUrl,
       modules: this._modules,
+      isPublished: this.isPublished,
     });
   }
 
@@ -129,7 +134,49 @@ export class Course {
       orderIndex,
       coverUrl: this.coverUrl,
       modules: this._modules,
+      isPublished: this.isPublished,
     });
+  }
+
+  /** اعتماد الكورس للنشر (نسخة جديدة) */
+  publish(): Course {
+    return new Course({ ...this.toProps(), isPublished: true });
+  }
+
+  /** إلغاء اعتماد الكورس (نسخة جديدة) */
+  unpublish(): Course {
+    return new Course({ ...this.toProps(), isPublished: false });
+  }
+
+  /** نسخة مقصورة على الوحدات المعتمدة للنشر فقط؛ إن كان الكورس غير معتمد يعيد null */
+  toPublishedView(): Course | null {
+    if (!this.isPublished) return null;
+    const publishedModules = this._modules
+      .map((m) => m.toPublishedView())
+      .filter((m): m is Module => m !== null);
+    return new Course({
+      id: this.id,
+      conceptId: this.conceptId,
+      title: this.title,
+      description: this.description,
+      orderIndex: this.orderIndex,
+      coverUrl: this.coverUrl,
+      isPublished: this.isPublished,
+      modules: publishedModules,
+    });
+  }
+
+  private toProps(): CourseProps {
+    return {
+      id: this.id,
+      conceptId: this.conceptId,
+      title: this.title,
+      description: this.description,
+      orderIndex: this.orderIndex,
+      coverUrl: this.coverUrl,
+      modules: [...this._modules],
+      isPublished: this.isPublished,
+    };
   }
 
   private indexOfModule(moduleId: ModuleId): number {

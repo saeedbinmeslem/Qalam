@@ -6,7 +6,7 @@ import { NavLinks, type NavItem } from './nav-links';
 import { SignOutDialog } from './sign-out-dialog';
 import { ThemeToggle } from './theme-toggle';
 
-/** أقسام المنصة بالترتيب الذي يتعلم به المتعلم: اكتشف، ادرس، افهم، طبّق، تابع */
+/** أقسام المنصة بالترتيب الذي يتعلم به المتعلم: اكتشف، ادرس، افهم، طبّق، تابع، وأنجز */
 export const primaryNav: NavItem[] = [
   { href: '/paths', label: 'المسارات' },
   { href: '/library', label: 'مكتبة الدروس' },
@@ -14,6 +14,7 @@ export const primaryNav: NavItem[] = [
   { href: '/practice', label: 'التمارين', badge: 'قريبًا' },
   { href: '/plan', label: 'خطتي' },
   { href: '/dashboard', label: 'تعلّمي' },
+  { href: '/achievements', label: 'إنجازاتي' },
 ];
 
 export async function SiteHeader() {

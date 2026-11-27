@@ -6,7 +6,7 @@
 import { Course, createConceptId, createCourseId, type LearningPath, type Module } from '@qalam/domain';
 
 /** يضيف الوحدة إلى أول كورس في المسار (يُنشأ كورس بمفهوم `conceptId` إن لم يوجد) */
-export function addModule(path: LearningPath, module: Module, conceptId = 'c1'): void {
+export function addModule(path: LearningPath, module: Module, conceptId = 'c1', isPublished = true): void {
   let course = path.courses[0];
   if (!course) {
     course = new Course({
@@ -15,6 +15,7 @@ export function addModule(path: LearningPath, module: Module, conceptId = 'c1'):
       title: 'كورس',
       description: '',
       orderIndex: 1,
+      isPublished,
     });
     path.addCourse(course);
   }
@@ -22,13 +23,14 @@ export function addModule(path: LearningPath, module: Module, conceptId = 'c1'):
 }
 
 /** كورس مستقل لكل وحدة (لاختبار مفاهيم مختلفة): conceptId لكل كورس */
-export function addCourseWithModule(path: LearningPath, module: Module, conceptId: string): void {
+export function addCourseWithModule(path: LearningPath, module: Module, conceptId: string, isPublished = true): void {
   const course = new Course({
     id: createCourseId(`co-${module.id}`),
     conceptId: createConceptId(conceptId),
     title: `كورس ${module.title}`,
     description: '',
     orderIndex: path.nextCourseOrderIndex,
+    isPublished,
   });
   course.addModule(module);
   path.addCourse(course);

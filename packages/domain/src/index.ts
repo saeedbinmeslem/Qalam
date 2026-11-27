@@ -33,3 +33,4 @@ export * from './services/diagnostic.js';
 export * from './services/learning-agent-rules.js';
 export * from './services/study-guide.js';
 export * from './services/study-plan.js';
+export * from './services/student-achievements.js';

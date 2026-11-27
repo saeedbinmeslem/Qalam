@@ -51,7 +51,11 @@ export class SearchLessonLibraryUseCase {
   constructor(private readonly paths: PathRepositoryPort) {}
 
   async execute(filter: { query?: string; pathId?: string; channel?: string } = {}): Promise<LessonLibrary> {
-    const all = await this.paths.findAll();
+    const rawPaths = await this.paths.findAll();
+    const all = rawPaths
+      .map((p) => p.toPublishedView())
+      .filter((p): p is LearningPath => p !== null);
+
     const entries: LibraryLesson[] = all.flatMap((path) =>
       path.modules.flatMap((module) =>
         module.lessons.map((lesson) => ({
@@ -123,7 +127,11 @@ export class GetConceptMapUseCase {
 
   /** المفاهيم مرتبة بالمستوى ثم بالاسم، مجمّعة في `levels` */
   async execute(): Promise<{ levels: { level: number; concepts: ConceptMapItem[] }[]; total: number }> {
-    const [concepts, paths] = await Promise.all([this.concepts.findAll(), this.paths.findAll()]);
+    const [concepts, rawPaths] = await Promise.all([this.concepts.findAll(), this.paths.findAll()]);
+    const paths = rawPaths
+      .map((p) => p.toPublishedView())
+      .filter((p): p is LearningPath => p !== null);
+
     const names = new Map(concepts.map((c) => [c.id as string, c.name]));
     const pathTitles = new Map(paths.map((p) => [p.id as string, p.title]));
     const coursesOf = new Map<string, Course[]>();
@@ -131,7 +139,9 @@ export class GetConceptMapUseCase {
       coursesOf.set(course.conceptId as string, [...(coursesOf.get(course.conceptId as string) ?? []), course]);
     }
 
-    const items: ConceptMapItem[] = concepts.map((c) => toItem(c, names, pathTitles, coursesOf.get(c.id as string) ?? []));
+    const items: ConceptMapItem[] = concepts
+      .filter((c) => pathTitles.has(c.pathId as string))
+      .map((c) => toItem(c, names, pathTitles, coursesOf.get(c.id as string) ?? []));
 
     const byLevel = new Map<number, ConceptMapItem[]>();
     for (const item of items) byLevel.set(item.level, [...(byLevel.get(item.level) ?? []), item]);
@@ -152,7 +162,9 @@ export class GetConceptDetailUseCase {
   async execute(request: { conceptId: ConceptId }): Promise<{ concept: ConceptMapItem; courses: Course[] } | null> {
     const concept = await this.concepts.findById(request.conceptId);
     if (!concept) return null;
-    const [all, path] = await Promise.all([this.concepts.findAll(), this.paths.findById(concept.pathId)]);
+    const [all, rawPath] = await Promise.all([this.concepts.findAll(), this.paths.findById(concept.pathId)]);
+    if (rawPath && !rawPath.isPublished) return null;
+    const path = rawPath?.toPublishedView() ?? null;
     const courses = (path?.courses ?? []).filter((c) => c.conceptId === concept.id);
     return {
       concept: toItem(concept, new Map(all.map((c) => [c.id as string, c.name])), new Map(path ? [[path.id as string, path.title]] : []), courses),
@@ -199,10 +211,14 @@ export class GetLearnerDashboardUseCase {
   ) {}
 
   async execute(request: { userId: string }): Promise<LearnerDashboard> {
-    const [paths, events] = await Promise.all([
+    const [rawPaths, events] = await Promise.all([
       this.paths.findAll(),
       this.events.listByUser(request.userId, ['lesson_completed', 'plan_decision', 'attempt_submitted']),
     ]);
+
+    const paths = rawPaths
+      .map((p) => p.toPublishedView())
+      .filter((p): p is LearningPath => p !== null);
 
     const entries: DashboardPath[] = [];
     for (const path of paths) {

@@ -30,6 +30,8 @@ export interface LearningPathProps {
   courses?: Course[];
   createdAt?: Date;
   updatedAt?: Date;
+  /** هل المسار معتمد للنشر للمتعلمين؟ الافتراضي: false (كل مستوى يُعتمد بشكل مستقل) */
+  isPublished?: boolean;
 }
 
 export class LearningPath {
@@ -41,6 +43,7 @@ export class LearningPath {
   readonly coverUrl: string | undefined;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  readonly isPublished: boolean;
   private _courses: Course[];
 
   constructor(props: LearningPathProps) {
@@ -61,6 +64,7 @@ export class LearningPath {
     this.createdAt = props.createdAt ?? new Date();
     this.updatedAt = props.updatedAt ?? new Date();
     this._courses = [...(props.courses ?? [])].sort((a, b) => a.orderIndex - b.orderIndex);
+    this.isPublished = props.isPublished ?? false;
   }
 
   /** الكورسات مرتبة حسب orderIndex */
@@ -175,7 +179,7 @@ export class LearningPath {
     this.requireCourseOf(moduleId).moveModule(moduleId, direction);
   }
 
-  /** نسخة جديدة ببيانات المسار المعدَّلة وبنفس الكورسات */
+  /** نسخة جديدة ببيانات المسار المعدَّلة وبنفس الكورسات وحالة النشر */
   updateDetails(details: {
     title: string;
     description: string;
@@ -191,7 +195,53 @@ export class LearningPath {
       courses: this._courses,
       createdAt: this.createdAt,
       updatedAt: new Date(),
+      isPublished: this.isPublished,
     });
+  }
+
+  /** اعتماد المسار للنشر (نسخة جديدة) */
+  publish(): LearningPath {
+    return new LearningPath({ ...this.toProps(), isPublished: true });
+  }
+
+  /** إلغاء اعتماد المسار (نسخة جديدة) */
+  unpublish(): LearningPath {
+    return new LearningPath({ ...this.toProps(), isPublished: false });
+  }
+
+  /** نسخة مقصورة على الكورسات والوحدات والدروس المعتمدة للنشر فقط؛ إن كان المسار غير معتمد يعيد null */
+  toPublishedView(): LearningPath | null {
+    if (!this.isPublished) return null;
+    const publishedCourses = this._courses
+      .map((c) => c.toPublishedView())
+      .filter((c): c is Course => c !== null);
+    return new LearningPath({
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      targetGoal: this.targetGoal,
+      subject: this.subject,
+      coverUrl: this.coverUrl,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
+      isPublished: this.isPublished,
+      courses: publishedCourses,
+    });
+  }
+
+  private toProps(): LearningPathProps {
+    return {
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      targetGoal: this.targetGoal,
+      subject: this.subject,
+      coverUrl: this.coverUrl,
+      courses: [...this._courses],
+      createdAt: this.createdAt,
+      updatedAt: new Date(),
+      isPublished: this.isPublished,
+    };
   }
 
   private requireCourseOf(moduleId: ModuleId): Course {

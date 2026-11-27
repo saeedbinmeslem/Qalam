@@ -23,7 +23,7 @@ import { ImportSourceCard } from '../../../../components/import-source-card';
 import { getAdminContainer } from '../../../../composition/admin';
 import { CoverArt, courseCoverUrl } from '../../../../components/cover-art';
 import { CoverField } from '../../../../components/cover-field';
-import { addCourseAction, deletePathAction, updatePathAction } from '../../actions';
+import { addCourseAction, deletePathAction, publishPathAction, updatePathAction } from '../../actions';
 
 /** إجراءات هذه الصفحة (الاستيراد والإكمال الخلفي) تعمل تحت هذه المهلة */
 export const maxDuration = 300;
@@ -52,9 +52,22 @@ export default async function AdminPathPage({
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <BackLink href="/admin">كل المسارات</BackLink>
-          <h1 className="font-display text-headline text-on-surface">{path.title}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-headline text-on-surface">{path.title}</h1>
+            <span className={path.isPublished ? 'chip chip-primary' : 'chip chip-warn'}>
+              {path.isPublished ? 'معتمد على المنصة ✓' : 'مسودة (غير معتمد)'}
+            </span>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={publishPathAction}>
+            <input type="hidden" name="pathId" value={path.id} />
+            <input type="hidden" name="publish" value={path.isPublished ? 'false' : 'true'} />
+            <input type="hidden" name="returnTo" value={`/admin/paths/${path.id}`} />
+            <button type="submit" className={path.isPublished ? ghostButton : primaryButton}>
+              {path.isPublished ? 'سحب اعتماد المسار' : 'اعتماد المسار للمنصة'}
+            </button>
+          </form>
           <Link href={`/admin/concepts?path=${path.id}`} className={ghostButton}>
             مفاهيم المسار
           </Link>
@@ -124,9 +137,14 @@ export default async function AdminPathPage({
                         className="hidden w-40 shrink-0 sm:block"
                       />
                       <div className="min-w-0 flex-1 p-5">
-                        <h4 className="font-display text-lg font-bold text-on-surface">
-                          {course.orderIndex}. {course.title}
-                        </h4>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-display text-lg font-bold text-on-surface">
+                            {course.orderIndex}. {course.title}
+                          </h4>
+                          <span className={course.isPublished ? 'chip chip-primary text-xs' : 'chip chip-warn text-xs'}>
+                            {course.isPublished ? 'معتمد ✓' : 'مسودة'}
+                          </span>
+                        </div>
                         <p className="mt-1 text-xs text-on-surface-variant">
                           {course.modules.length} وحدة · {course.lessonsCount} درس · {formatDuration(course.totalDurationSeconds)}
                           {pending > 0 ? ` · ${pending} بانتظار المراجعة` : course.lessonsCount > 0 ? ' · كل الدروس معتمدة' : ''}

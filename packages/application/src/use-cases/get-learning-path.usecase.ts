@@ -12,6 +12,12 @@ import type { PathRepositoryPort } from '../ports/path-repository.port.js';
 
 export interface GetLearningPathRequest {
   pathId: PathId;
+  onlyPublished?: boolean;
+}
+
+export interface GetLearningPathOptions {
+  /** إذا كان true، يعيد فقط المحتويات المعتمدة للنشر للمتعلمين؛ ويرمي خطأ إن لم يكن المسار نفسه معتمداً */
+  onlyPublished?: boolean;
 }
 
 export interface GetLearningPathResponse {
@@ -26,26 +32,37 @@ export class GetLearningPathUseCase {
   constructor(
     private readonly pathRepository: PathRepositoryPort,
     private readonly conceptRepository?: ConceptRepositoryPort,
+    private readonly options: GetLearningPathOptions = {},
   ) {}
 
   /**
    * تنفيذ حالة الاستخدام
    */
   async execute(request: GetLearningPathRequest): Promise<GetLearningPathResponse> {
+    const onlyPublished = request.onlyPublished ?? this.options.onlyPublished ?? false;
     const path = await this.pathRepository.findById(request.pathId);
 
     if (!path) {
       throw new Error(`المسار التعليمي ذو المعرّف "${request.pathId}" غير موجود`);
     }
 
-    const concepts = (await this.conceptRepository?.findByPath(path.id)) ?? [];
+    let finalPath = path;
+    if (onlyPublished) {
+      const published = path.toPublishedView();
+      if (!published) {
+        throw new Error(`المسار التعليمي ذو المعرّف "${request.pathId}" غير موجود`);
+      }
+      finalPath = published;
+    }
+
+    const concepts = (await this.conceptRepository?.findByPath(finalPath.id)) ?? [];
     concepts.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'ar'));
 
     return {
-      path,
+      path: finalPath,
       concepts,
-      totalModulesCount: path.modules.length,
-      totalLessonsCount: path.totalLessonsCount,
+      totalModulesCount: finalPath.modules.length,
+      totalLessonsCount: finalPath.totalLessonsCount,
     };
   }
 }

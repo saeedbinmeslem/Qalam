@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createConceptId,
+  createCourseId,
   createLessonId,
   createModuleId,
   createPathId,
+  Course,
   LearningPath,
   Lesson,
   Module,
@@ -13,10 +16,6 @@ import type { PathRepositoryPort } from '../ports/path-repository.port.js';
 import { GetLearningPathUseCase } from './get-learning-path.usecase.js';
 import { addModule } from '../test-support/path-builder.js';
 
-/**
- * تنفيذ وهمي (Fake / In-Memory) لمنفذ مستودع المسارات
- * يُستخدم للاختبارات السريعة دون الحاجة إلى قاعدة بيانات أو شبكة
- */
 class InMemoryPathRepository implements PathRepositoryPort {
   private paths = new Map<string, LearningPath>();
 
@@ -92,5 +91,76 @@ describe('GetLearningPathUseCase (حالة استخدام استرجاع الم�
     await expect(
       useCase.execute({ pathId: createPathId('non-existent') })
     ).rejects.toThrowError(/غير موجود/);
+  });
+
+  it('عند طلب المنشور فقط onlyPublished: يرمي استثناء إذا كان المسار مسودة', async () => {
+    const repo = new InMemoryPathRepository();
+    const useCase = new GetLearningPathUseCase(repo, undefined, { onlyPublished: true });
+    const pathId = createPathId('draft-path');
+    const draftPath = new LearningPath({
+      id: pathId,
+      title: 'مسار مسودة',
+      description: '',
+      targetGoal: 'هدف',
+      subject: 'عام',
+      isPublished: false,
+    });
+    await repo.save(draftPath);
+
+    await expect(useCase.execute({ pathId })).rejects.toThrowError(/غير موجود/);
+  });
+
+  it('عند طلب المنشور فقط: يعرض المسار المعتمد بدون الكورسات أو الدروس غير المعتمدة', async () => {
+    const repo = new InMemoryPathRepository();
+    const useCase = new GetLearningPathUseCase(repo, undefined, { onlyPublished: true });
+    const pathId = createPathId('pub-path');
+    const path = new LearningPath({
+      id: pathId,
+      title: 'مسار معتمد',
+      description: '',
+      targetGoal: 'هدف',
+      subject: 'عام',
+      isPublished: true,
+    });
+
+    // كورس 1 معتمد لكن وحدته مسودة
+    const course1 = new Course({
+      id: createCourseId('c1'),
+      conceptId: createConceptId('k1'),
+      title: 'كورس 1',
+      description: '',
+      orderIndex: 1,
+      isPublished: true,
+    });
+    const draftMod = new Module({
+      id: createModuleId('m1'),
+      title: 'وحدة مسودة',
+      description: '',
+      orderIndex: 1,
+      isPublished: false,
+    });
+    course1.addModule(draftMod);
+    path.addCourse(course1);
+
+    // كورس 2 غير معتمد
+    const draftCourse = new Course({
+      id: createCourseId('c2'),
+      conceptId: createConceptId('k1'),
+      title: 'كورس 2 مسودة',
+      description: '',
+      orderIndex: 2,
+      isPublished: false,
+    });
+    path.addCourse(draftCourse);
+
+    await repo.save(path);
+
+    const result = await useCase.execute({ pathId });
+    // فقط كورس 1 يظهر، لكن وحداته 0
+    expect(result.path.courses).toHaveLength(1);
+    expect(result.path.courses[0]!.id).toBe('c1');
+    expect(result.path.courses[0]!.modules).toHaveLength(0);
+    expect(result.totalModulesCount).toBe(0);
+    expect(result.totalLessonsCount).toBe(0);
   });
 });

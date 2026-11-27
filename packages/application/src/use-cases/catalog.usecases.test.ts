@@ -24,12 +24,12 @@ import {
 import { addCourseWithModule } from '../test-support/path-builder.js';
 
 function pathOf(id: string, title: string, lessons: { id: string; title: string; concept: string; channel: string }[]) {
-  const path = new LearningPath({ id: createPathId(id), title, description: '', targetGoal: 'هدف', subject: 'عام' });
+  const path = new LearningPath({ id: createPathId(id), title, description: '', targetGoal: 'هدف', subject: 'عام', isPublished: true });
   const modules = new Map<string, Module>();
   for (const l of lessons) {
     const module =
       modules.get(l.concept) ??
-      new Module({ id: createModuleId(`${id}-m-${l.concept}`), title: 'الوحدة الأولى', description: '', orderIndex: 1 });
+      new Module({ id: createModuleId(`${id}-m-${l.concept}`), title: 'الوحدة الأولى', description: '', orderIndex: 1, isPublished: true });
     modules.set(l.concept, module);
     module.addLesson(
       new Lesson({
@@ -38,10 +38,11 @@ function pathOf(id: string, title: string, lessons: { id: string; title: string;
         segment: new VideoSegment({ videoId: 'abcdefghijk', startSeconds: 0, endSeconds: 120 }),
         sourceUrl: 'https://www.youtube.com/watch?v=abcdefghijk',
         channelName: l.channel,
+        isPublished: true,
       }),
     );
   }
-  for (const [concept, module] of modules) addCourseWithModule(path, module, concept);
+  for (const [concept, module] of modules) addCourseWithModule(path, module, concept, true);
   return path;
 }
 

@@ -17,7 +17,9 @@ import {
   moveCourseAction,
   moveLessonAction,
   moveModuleAction,
-  setLessonReviewAction,
+  publishCourseAction,
+  publishLessonAction,
+  publishModuleAction,
   updateCourseAction,
   updateModuleAction,
 } from '../app/admin/actions';
@@ -57,7 +59,7 @@ function MiniForm({
   );
 }
 
-/** وحدة بدروسها: ترتيب، مراجعة، حذف، إضافة درس، تعديل الوحدة */
+/** وحدة بدروسها: ترتيب، مراجعة، اعتماد، حذف، إضافة درس، تعديل الوحدة */
 function ModuleCard({
   path,
   module,
@@ -69,13 +71,25 @@ function ModuleCard({
   back: string;
   draftQuizzes: Record<string, number>;
 }) {
-  const pending = module.lessons.filter((l) => !l.reviewedByHuman).length;
+  const pending = module.lessons.filter((l) => !l.reviewedByHuman || !l.isPublished).length;
   const pendingQuizzes = module.lessons.reduce((sum, l) => sum + (draftQuizzes[l.id] ?? 0), 0);
   return (
     <Card
       title={`${module.orderIndex}. ${module.title}`}
       actions={
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {module.isPublished ? (
+            <span className="chip chip-primary text-xs">الوحدة معتمدة ✓</span>
+          ) : (
+            <span className="chip chip-warn text-xs">الوحدة مسودة</span>
+          )}
+          <MiniForm
+            action={publishModuleAction}
+            fields={{ pathId: path.id, moduleId: module.id, publish: module.isPublished ? 'false' : 'true' }}
+            label={module.isPublished ? 'سحب اعتماد الوحدة' : 'اعتماد الوحدة'}
+            className={module.isPublished ? ghostButton : primaryButton}
+            back={back}
+          />
           {pending > 0 || pendingQuizzes > 0 ? (
             <ApproveDialog
               action={pending > 0 ? approveLessonsAction : approveQuizzesAction}
@@ -84,7 +98,7 @@ function ModuleCard({
               scope="الوحدة"
               pendingLessons={pending}
               pendingQuizzes={pendingQuizzes}
-              className={primaryButton}
+              className={ghostButton}
             />
           ) : null}
           <MiniForm action={moveModuleAction} fields={{ pathId: path.id, moduleId: module.id, direction: 'up' }} label="▲" title="تقديم الوحدة" back={back} />
@@ -107,9 +121,16 @@ function ModuleCard({
                 className="hidden aspect-video w-full rounded-sm md:block"
               />
               <div>
-                <Link href={`/admin/paths/${path.id}/lessons/${lesson.id}`} className="font-medium text-on-surface hover:underline">
-                  {index + 1}. {lesson.title}
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link href={`/admin/paths/${path.id}/lessons/${lesson.id}`} className="font-medium text-on-surface hover:underline">
+                    {index + 1}. {lesson.title}
+                  </Link>
+                  {lesson.isPublished ? (
+                    <span className="chip chip-primary text-xs">معتمد ✓</span>
+                  ) : (
+                    <span className="chip chip-warn text-xs">مسودة</span>
+                  )}
+                </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
                   <span dir="ltr">
                     {formatTimecode(lesson.segment.startSeconds)}–{formatTimecode(lesson.segment.endSeconds)}
@@ -125,14 +146,22 @@ function ModuleCard({
                 <Link href={`/admin/paths/${path.id}/lessons/${lesson.id}`} className={ghostButton}>
                   تعديل ومراجعة
                 </Link>
-                {lesson.reviewedByHuman ? (
+                {lesson.isPublished ? (
                   <MiniForm
-                    action={setLessonReviewAction}
-                    fields={{ pathId: path.id, lessonId: lesson.id, reviewed: 'false' }}
+                    action={publishLessonAction}
+                    fields={{ pathId: path.id, lessonId: lesson.id, publish: 'false' }}
                     label="سحب الاعتماد"
                     back={back}
                   />
-                ) : null}
+                ) : (
+                  <MiniForm
+                    action={publishLessonAction}
+                    fields={{ pathId: path.id, lessonId: lesson.id, publish: 'true' }}
+                    label="اعتماد الدرس"
+                    className={primaryButton}
+                    back={back}
+                  />
+                )}
                 <form action={deleteLessonAction}>
                   <input type="hidden" name="pathId" value={path.id} />
                   <input type="hidden" name="lessonId" value={lesson.id} />
@@ -157,7 +186,7 @@ function ModuleCard({
           <button type="submit" className={primaryButton}>
             إضافة الدرس
           </button>
-          <p className="text-xs text-on-surface-variant">يُضاف الدرس «بانتظار المراجعة» ولا يُعتمد إلا بعد مشاهدتك له.</p>
+          <p className="text-xs text-on-surface-variant">يُضاف الدرس «مسودة» ولا يظهر للمتعلمين إلا بعد اعتماده.</p>
         </form>
       </details>
 
@@ -202,21 +231,35 @@ export function CourseSection({
   draftQuizzes: Record<string, number>;
 }) {
   const back = `/admin/paths/${path.id}/courses/${course.id}`;
-  const pending = course.modules.flatMap((m) => m.lessons).filter((l) => !l.reviewedByHuman).length;
+  const pending = course.modules.flatMap((m) => m.lessons).filter((l) => !l.reviewedByHuman || !l.isPublished).length;
   const pendingQuizzes = Object.values(draftQuizzes).reduce((sum, n) => sum + n, 0);
   return (
     <section className="card-outlined p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-4">
         <div>
-          <h4 className="font-display text-lg font-bold text-on-surface">
-            {course.orderIndex}. {course.title}
-          </h4>
-          <p className="text-xs text-on-surface-variant">
+          <div className="flex items-center gap-2">
+            <h4 className="font-display text-lg font-bold text-on-surface">
+              {course.orderIndex}. {course.title}
+            </h4>
+            {course.isPublished ? (
+              <span className="chip chip-primary">معتمد للنشر ✓</span>
+            ) : (
+              <span className="chip chip-warn">مسودة (غير معتمد)</span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-on-surface-variant">
             {course.modules.length} وحدة · {course.lessonsCount} درس · {formatDuration(course.totalDurationSeconds)}
           </p>
           {course.description ? <p className="mt-1 text-sm text-on-surface-variant">{course.description}</p> : null}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <MiniForm
+            action={publishCourseAction}
+            fields={{ pathId: path.id, courseId: course.id, publish: course.isPublished ? 'false' : 'true' }}
+            label={course.isPublished ? 'سحب اعتماد الكورس' : 'اعتماد الكورس للنشر'}
+            className={course.isPublished ? ghostButton : primaryButton}
+            back={back}
+          />
           {pending > 0 || pendingQuizzes > 0 ? (
             <ApproveDialog
               action={pending > 0 ? approveLessonsAction : approveQuizzesAction}
@@ -225,10 +268,10 @@ export function CourseSection({
               scope="الكورس"
               pendingLessons={pending}
               pendingQuizzes={pendingQuizzes}
-              className={primaryButton}
+              className={ghostButton}
             />
           ) : course.lessonsCount > 0 ? (
-            <span className="chip chip-primary">كل الدروس والاختبارات معتمدة</span>
+            <span className="chip chip-primary">كل الدروس معتمدة</span>
           ) : null}
           <MiniForm action={moveCourseAction} fields={{ pathId: path.id, courseId: course.id, direction: 'up' }} label="▲" title="تقديم الكورس" back={back} />
           <MiniForm action={moveCourseAction} fields={{ pathId: path.id, courseId: course.id, direction: 'down' }} label="▼" title="تأخير الكورس" back={back} />

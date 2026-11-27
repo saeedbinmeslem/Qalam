@@ -8,7 +8,7 @@
  * ملاحظات:
  * - كل مقطع يغطي الفيديو كاملًا (0 → المدة)؛ يضيّقه المالك لاحقًا من لوحة التحكم.
  * - الملخصات مشتقة من عناوين الدروس فقط، وتُستبدل بملخصات مبنية على المصدر في المرحلة 1.
- * - `reviewedByHuman` يبقى false حتى يوافق المالك على كل درس.
+ * - `isPublished` مهيأ على true للمسار المبدئي كعينة جاهزة؛ و`reviewedByHuman` false بانتظار اعتماد المالك.
  */
 
 import {
@@ -50,6 +50,7 @@ function toLesson(seed: LessonSeed): Lesson {
     language: 'ar',
     summary: seed.summary,
     reviewedByHuman: false,
+    isPublished: true,
   });
 }
 
@@ -66,6 +67,7 @@ export function createInitialSeedPath(): {
       'من البيانات والمعلومات إلى أنظمة العد والشبكات ولغات البرمجة: الأساس الذي يحتاجه كل مبرمج قبل البدء.',
     targetGoal: 'فهم كيف يعمل الحاسوب وكيف تُمثَّل البيانات قبل تعلم أي لغة برمجة',
     subject: 'أساسيات الحاسوب',
+    isPublished: true,
   });
 
 
@@ -97,12 +99,13 @@ export function createInitialSeedPath(): {
 
   // 3. كورس لكل مفهوم يضم وحداته ودروسه (بترتيب القائمة الأصلية)
   const course = (id: string, concept: Concept, order: number, title: string, description: string) =>
-    new Course({ id: createCourseId(id), conceptId: concept.id, title, description, orderIndex: order });
+    new Course({ id: createCourseId(id), conceptId: concept.id, title, description, orderIndex: order, isPublished: true });
   const mod1 = new Module({
     id: createModuleId('mod-1-computer-basics'),
     title: 'الوحدة الأولى: البيانات والحاسوب',
     description: 'ما هي البيانات، وما هو الحاسوب، وكيف يخزّنها ويقيسها',
     orderIndex: 1,
+    isPublished: true,
   });
   [
     {
@@ -140,6 +143,7 @@ export function createInitialSeedPath(): {
     title: 'الوحدة الثانية: أنظمة العد',
     description: 'البايت والنظامان السداسي عشر والثماني وأداة التحويل',
     orderIndex: 2,
+    isPublished: true,
   });
   [
     {
@@ -184,6 +188,7 @@ export function createInitialSeedPath(): {
     title: 'الوحدة الثالثة: الشبكات ولغات البرمجة',
     description: 'مفاهيم الشبكات وأنواع لغات البرمجة وكيف تُنفَّذ',
     orderIndex: 3,
+    isPublished: true,
   });
   [
     {

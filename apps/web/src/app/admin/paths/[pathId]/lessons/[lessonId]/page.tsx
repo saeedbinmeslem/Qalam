@@ -27,6 +27,7 @@ import {
   deleteQuestionAction,
   draftNotesAction,
   generateQuestionsAction,
+  publishLessonAction,
   saveStudyGuideAction,
   setLessonReviewAction,
   updateLessonAction,
@@ -50,16 +51,36 @@ export default async function AdminLessonPage({
   const { lesson, course } = found;
   const questions = await admin.listLessonQuestions.execute({ actor: admin.actor, lessonId });
   const draftCount = questions.filter((q) => !q.isApproved).length;
-  const here =`/admin/paths/${pathId}/lessons/${lessonId}`;
+  const here = `/admin/paths/${pathId}/lessons/${lessonId}`;
   const courseHref = `/admin/paths/${pathId}/courses/${course.id}`;
 
   return (
     <>
       <ErrorBanner message={error} />
-      <BackLink href={courseHref}>
-        {result.path.title} / {course.title}
-      </BackLink>
-      <h1 className="mb-6 mt-1 font-display text-headline text-on-surface">{lesson.title}</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <BackLink href={courseHref}>
+            {result.path.title} / {course.title}
+          </BackLink>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="mt-1 font-display text-headline text-on-surface">{lesson.title}</h1>
+            <span className={lesson.isPublished ? 'chip chip-primary' : 'chip chip-warn'}>
+              {lesson.isPublished ? 'معتمد للنشر ✓' : 'مسودة'}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={publishLessonAction}>
+            <input type="hidden" name="pathId" value={pathId} />
+            <input type="hidden" name="lessonId" value={lessonId} />
+            <input type="hidden" name="returnTo" value={here} />
+            <input type="hidden" name="publish" value={lesson.isPublished ? 'false' : 'true'} />
+            <button type="submit" className={lesson.isPublished ? ghostButton : primaryButton}>
+              {lesson.isPublished ? 'سحب الاعتماد للنشر' : 'اعتماد الدرس للنشر'}
+            </button>
+          </form>
+        </div>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-4">

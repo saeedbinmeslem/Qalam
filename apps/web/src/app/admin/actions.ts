@@ -40,8 +40,8 @@ async function run(
 
 const pathPage = (pathId: string) => `/admin/paths/${pathId}`;
 
-/** صفحة الكورس داخل المسار */
-const coursePage = (pathId: string, courseId: string) => `${pathPage(pathId)}/courses/${courseId}`;
+/** صفحة الكورس داخل المسار، أو صفحة المسار إن لم يُحدَّد كورس */
+const coursePage = (pathId: string, courseId?: string) => (courseId ? `${pathPage(pathId)}/courses/${courseId}` : pathPage(pathId));
 
 /** العودة لصفحة الكورس إن جاء منها النموذج (returnTo)، وإلا صفحة المسار؛ لا يُقبل إلا مسار هذا المسار */
 function backTo(data: FormData, pathId: string): string {
@@ -95,6 +95,19 @@ export async function updatePathAction(data: FormData): Promise<void> {
       targetGoal: text(data, 'targetGoal'),
       subject: text(data, 'subject'),
       coverUrl: text(data, 'coverUrl'),
+    }),
+  );
+}
+
+export async function publishPathAction(data: FormData): Promise<void> {
+  const pathId = text(data, 'pathId');
+  const returnTo = safeRedirectPath(text(data, 'returnTo'));
+  const dest = returnTo.startsWith('/admin') ? returnTo : pathPage(pathId);
+  await run(dest, (admin) =>
+    admin.publishPath.execute({
+      actor: admin.actor,
+      pathId,
+      publish: text(data, 'publish') === 'true',
     }),
   );
 }
@@ -153,6 +166,18 @@ export async function updateCourseAction(data: FormData): Promise<void> {
   );
 }
 
+export async function publishCourseAction(data: FormData): Promise<void> {
+  const pathId = text(data, 'pathId');
+  await run(backTo(data, pathId), (admin) =>
+    admin.publishCourse.execute({
+      actor: admin.actor,
+      pathId,
+      courseId: text(data, 'courseId'),
+      publish: text(data, 'publish') === 'true',
+    }),
+  );
+}
+
 export async function deleteCourseAction(data: FormData): Promise<void> {
   const pathId = text(data, 'pathId');
   await run(pathPage(pathId), (admin) =>
@@ -191,6 +216,18 @@ export async function updateModuleAction(data: FormData): Promise<void> {
       moduleId: text(data, 'moduleId'),
       title: text(data, 'title'),
       description: text(data, 'description'),
+    }),
+  );
+}
+
+export async function publishModuleAction(data: FormData): Promise<void> {
+  const pathId = text(data, 'pathId');
+  await run(backTo(data, pathId), (admin) =>
+    admin.publishModule.execute({
+      actor: admin.actor,
+      pathId,
+      moduleId: text(data, 'moduleId'),
+      publish: text(data, 'publish') === 'true',
     }),
   );
 }
@@ -409,7 +446,7 @@ export async function translateTitlesAction(data: FormData): Promise<void> {
   const pathId = text(data, 'pathId');
   const courseId = text(data, 'courseId') || undefined;
   await runInBackground(
-    courseId ? coursePage(pathId, courseId) : pathPage(pathId),
+    coursePage(pathId, courseId),
     { key: `titles:${pathId}:${courseId ?? 'all'}`, label: 'ترجمة عناوين الدروس إلى العربية' },
     async (admin) => {
       const { translated, remaining } = await admin.translateTitles.execute({ actor: admin.actor, pathId, courseId });
@@ -425,6 +462,20 @@ export async function updateLessonAction(data: FormData): Promise<void> {
     await admin.updateLesson.execute({ actor: admin.actor, pathId, lessonId, ...lessonFields(data) });
     return backTo(data, pathId);
   });
+}
+
+export async function publishLessonAction(data: FormData): Promise<void> {
+  const pathId = text(data, 'pathId');
+  const lessonId = text(data, 'lessonId');
+  const back = safeRedirectPath(text(data, 'returnTo'));
+  await run(back.startsWith('/admin') ? back : pathPage(pathId), (admin) =>
+    admin.publishLesson.execute({
+      actor: admin.actor,
+      pathId,
+      lessonId,
+      publish: text(data, 'publish') === 'true',
+    }),
+  );
 }
 
 export async function deleteLessonAction(data: FormData): Promise<void> {

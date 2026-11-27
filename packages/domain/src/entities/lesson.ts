@@ -37,6 +37,8 @@ export interface LessonProps {
   mediaUrl?: string;
   /** ملخص للقراءة بدل المشاهدة (يُنشأ بالذكاء الاصطناعي من الملاحظات ويراجعه المالك)، ومنه ملف PDF */
   studyGuide?: string;
+  /** هل الدرس معتمد للنشر؟ الافتراضي: false */
+  isPublished?: boolean;
 }
 
 export class Lesson {
@@ -51,6 +53,7 @@ export class Lesson {
   readonly notes?: string;
   readonly mediaUrl?: string;
   readonly studyGuide?: string;
+  readonly isPublished: boolean;
 
   constructor(props: LessonProps) {
     if (!props.title || props.title.trim().length === 0) {
@@ -79,6 +82,7 @@ export class Lesson {
     if (mediaUrl) this.mediaUrl = mediaUrl;
     const studyGuide = props.studyGuide?.trim();
     if (studyGuide) this.studyGuide = studyGuide;
+    this.isPublished = props.isPublished ?? props.reviewedByHuman ?? false;
   }
 
   /** معرّف فيديو يوتيوب لدرس يُعرض من يوتيوب (للمصغّرة الرسمية)؛ غائب للدرس المرفوع إلى Cloudinary */
@@ -100,7 +104,18 @@ export class Lesson {
       notes: this.notes,
       mediaUrl: this.mediaUrl,
       studyGuide: this.studyGuide,
+      isPublished: this.isPublished,
       ...changes,
     });
+  }
+
+  /** اعتماد الدرس للنشر (نسخة جديدة) */
+  publish(): Lesson {
+    return this.update({ isPublished: true, reviewedByHuman: true });
+  }
+
+  /** إلغاء اعتماد الدرس (نسخة جديدة) */
+  unpublish(): Lesson {
+    return this.update({ isPublished: false, reviewedByHuman: false });
   }
 }

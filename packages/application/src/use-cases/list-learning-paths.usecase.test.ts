@@ -19,13 +19,14 @@ class FakePathRepository implements PathRepositoryPort {
 }
 
 describe('ListLearningPathsUseCase (عرض المسارات)', () => {
-  it('يعيد ملخصاً لكل مسار', async () => {
+  it('يعيد ملخصاً لكل مسار مع حالة النشر', async () => {
     const path = new LearningPath({
       id: createPathId('p1'),
       title: 'مسار تجريبي',
       description: 'وصف',
       targetGoal: 'هدف',
       subject: 'عام',
+      isPublished: false,
     });
     const result = await new ListLearningPathsUseCase(new FakePathRepository([path])).execute();
     expect(result).toEqual([
@@ -36,10 +37,38 @@ describe('ListLearningPathsUseCase (عرض المسارات)', () => {
         subject: 'عام',
         modulesCount: 0,
         lessonsCount: 0,
-      reviewedLessonsCount: 0,
+        reviewedLessonsCount: 0,
         totalDurationSeconds: 0,
+        isPublished: false,
       },
     ]);
+  });
+
+  it('يصفّي المسارات غير المعتمدة عند طلب المنشورة فقط', async () => {
+    const draftPath = new LearningPath({
+      id: createPathId('p1'),
+      title: 'مسار مسودة',
+      description: '',
+      targetGoal: 'هدف مسودة',
+      subject: 'عام',
+      isPublished: false,
+    });
+    const publishedPath = new LearningPath({
+      id: createPathId('p2'),
+      title: 'مسار معتمد',
+      description: '',
+      targetGoal: 'هدف معتمد',
+      subject: 'عام',
+      isPublished: true,
+    });
+    const repo = new FakePathRepository([draftPath, publishedPath]);
+
+    const publicList = await new ListLearningPathsUseCase(repo, { onlyPublished: true }).execute();
+    expect(publicList).toHaveLength(1);
+    expect(publicList[0]?.id).toBe('p2');
+
+    const adminList = await new ListLearningPathsUseCase(repo, { onlyPublished: false }).execute();
+    expect(adminList).toHaveLength(2);
   });
 
   it('يعيد قائمة فارغة عند عدم وجود مسارات', async () => {

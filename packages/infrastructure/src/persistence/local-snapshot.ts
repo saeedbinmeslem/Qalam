@@ -58,6 +58,7 @@ export function takeSnapshot(sources: SnapshotSources): LocalSnapshot {
       targetGoal: p.targetGoal,
       subject: p.subject,
       coverUrl: p.coverUrl,
+      isPublished: p.isPublished,
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
       courses: p.courses.map((c) => ({
@@ -67,11 +68,13 @@ export function takeSnapshot(sources: SnapshotSources): LocalSnapshot {
         description: c.description,
         orderIndex: c.orderIndex,
         coverUrl: c.coverUrl,
+        isPublished: c.isPublished,
         modules: c.modules.map((m) => ({
           id: m.id,
           title: m.title,
           description: m.description,
           orderIndex: m.orderIndex,
+          isPublished: m.isPublished,
           lessons: m.lessons.map((l) => ({
             id: l.id,
             title: l.title,
@@ -86,6 +89,7 @@ export function takeSnapshot(sources: SnapshotSources): LocalSnapshot {
             notes: l.notes,
             mediaUrl: l.mediaUrl,
             studyGuide: l.studyGuide,
+            isPublished: l.isPublished,
           })),
         })),
       })),
@@ -130,6 +134,7 @@ export function restoreSnapshot(snapshot: LocalSnapshot): RestoredSnapshot {
         targetGoal: p.targetGoal,
         subject: p.subject,
         coverUrl: p.coverUrl,
+        isPublished: p.isPublished ?? false,
         createdAt: new Date(p.createdAt),
         updatedAt: new Date(p.updatedAt),
       });
@@ -141,6 +146,7 @@ export function restoreSnapshot(snapshot: LocalSnapshot): RestoredSnapshot {
           description: c.description,
           orderIndex: c.orderIndex,
           coverUrl: c.coverUrl,
+          isPublished: c.isPublished ?? false,
         });
         for (const m of c.modules) {
           const module = new Module({
@@ -148,6 +154,7 @@ export function restoreSnapshot(snapshot: LocalSnapshot): RestoredSnapshot {
             title: m.title,
             description: m.description,
             orderIndex: m.orderIndex,
+            isPublished: m.isPublished ?? false,
           });
           for (const l of m.lessons) {
             module.addLesson(
@@ -163,6 +170,7 @@ export function restoreSnapshot(snapshot: LocalSnapshot): RestoredSnapshot {
                 notes: l.notes,
                 mediaUrl: l.mediaUrl,
                 studyGuide: l.studyGuide,
+                isPublished: l.isPublished ?? l.reviewedByHuman ?? false,
               }),
             );
           }

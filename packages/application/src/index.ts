@@ -21,6 +21,7 @@ export * from './use-cases/record-learning-event.usecase.js';
 // تقدم المتعلم
 export * from './ports/event-reader.port.js';
 export * from './use-cases/get-path-progress.usecase.js';
+export * from './use-cases/get-student-achievements.usecase.js';
 
 // الاختبارات القصيرة والذكاء الاصطناعي
 export * from './ports/llm-client.port.js';
@@ -49,6 +50,7 @@ export * from './use-cases/admin/admin-background-jobs.usecases.js';
 export * from './use-cases/admin/admin-title-translation.usecases.js';
 export * from './ports/media-upload.port.js';
 export * from './use-cases/admin/admin-media.usecases.js';
+export * from './use-cases/admin/admin-publish.usecases.js';
 
 // أقسام المنصة: المكتبة وخريطة المفاهيم ولوحة المتعلم
 export * from './use-cases/catalog.usecases.js';

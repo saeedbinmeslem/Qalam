@@ -1,8 +1,8 @@
 /**
  * @file admin-lessons.usecases.ts
  * @description إدارة الدروس. قاعدة الجودة: أي تعديل على محتوى الدرس (الفيديو أو المقطع أو العنوان
- * أو المفهوم أو القناة أو الملخص) يُسقط وسم «مراجعة بشرية»، فلا يبقى درس معتمدًا بعد تغييره.
- * وسم المراجعة نفسه لا يُمنح إلا عبر SetLessonReviewUseCase.
+ * أو المفهوم أو القناة أو الملخص) يُسقط وسم «مراجعة بشرية» والاعتماد للنشر، فلا يبقى درس معتمدًا بعد تغييره.
+ * وسم المراجعة والاعتماد لا يُمنح إلا عبر SetLessonReviewUseCase أو PublishLessonUseCase أو ApproveLessonsUseCase.
  */
 
 import {
@@ -99,6 +99,7 @@ export class AddLessonUseCase {
       id: createLessonId(this.deps.ids.next('les')),
       ...buildLessonChanges(request),
       reviewedByHuman: false,
+      isPublished: false,
     });
     module.addLesson(lesson);
     await this.deps.paths.save(path);
@@ -116,7 +117,7 @@ export class UpdateLessonUseCase {
     if (!found) throw new NotFoundError('الدرس');
 
     const changes = buildLessonChanges(request);
-    found.module.replaceLesson(found.lesson.update({ ...changes, reviewedByHuman: false }));
+    found.module.replaceLesson(found.lesson.update({ ...changes, reviewedByHuman: false, isPublished: false }));
     await this.deps.paths.save(path);
   }
 }
@@ -160,7 +161,7 @@ export class SetLessonReviewUseCase {
     const path = await loadPath(this.deps.paths, request.pathId);
     const found = path.findLesson(createLessonId(request.lessonId));
     if (!found) throw new NotFoundError('الدرس');
-    found.module.replaceLesson(found.lesson.update({ reviewedByHuman: request.reviewed }));
+    found.module.replaceLesson(found.lesson.update({ reviewedByHuman: request.reviewed, isPublished: request.reviewed }));
     await this.deps.paths.save(path);
   }
 }
@@ -190,8 +191,8 @@ export class ApproveLessonsUseCase {
     let approved = 0;
     for (const module of modules) {
       for (const lesson of module.lessons) {
-        if (lesson.reviewedByHuman) continue;
-        module.replaceLesson(lesson.update({ reviewedByHuman: true }));
+        if (lesson.reviewedByHuman && lesson.isPublished) continue;
+        module.replaceLesson(lesson.update({ reviewedByHuman: true, isPublished: true }));
         approved += 1;
       }
     }

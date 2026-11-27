@@ -3,11 +3,11 @@
  * @description لوحة التحكم: قائمة المسارات مع تقدم المراجعة، وإنشاء مسار جديد.
  */
 import Link from 'next/link';
-import { AdminPageHeader, Card, ErrorBanner, Field, primaryButton } from '../../components/admin-ui';
+import { AdminPageHeader, Card, ErrorBanner, Field, ghostButton, primaryButton } from '../../components/admin-ui';
 import { formatDuration, lessonsText, modulesText } from '../../components/format';
 import { StatTile } from '../../components/ui';
 import { getAdminContainer } from '../../composition/admin';
-import { createPathAction } from './actions';
+import { createPathAction, publishPathAction } from './actions';
 
 export default async function AdminHome({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -36,17 +36,23 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <p className="text-on-surface-variant">لا توجد مسارات بعد. أنشئ أول مسار من النموذج أدناه.</p>
       ) : (
         <div className="data-table" role="table" aria-label="المسارات">
-          <div className="data-table-head hidden md:grid md:grid-cols-[1fr_auto_auto]" role="row">
+          <div className="data-table-head hidden md:grid md:grid-cols-[1fr_auto_auto_auto_auto] items-center" role="row">
             <span role="columnheader">المسار</span>
             <span role="columnheader">المحتوى</span>
-            <span role="columnheader" className="w-32 text-end">
+            <span role="columnheader" className="w-28 text-center">
+              حالة المنصة
+            </span>
+            <span role="columnheader" className="w-28 text-end">
               المراجعة
+            </span>
+            <span role="columnheader" className="w-32 text-end">
+              الإجراء
             </span>
           </div>
           {paths.map((path) => {
             const done = path.lessonsCount > 0 && path.reviewedLessonsCount === path.lessonsCount;
             return (
-              <div key={path.id} role="row" className="data-table-row md:grid-cols-[1fr_auto_auto]">
+              <div key={path.id} role="row" className="data-table-row md:grid-cols-[1fr_auto_auto_auto_auto] items-center">
                 <div role="cell">
                   <Link href={`/admin/paths/${path.id}`} className="text-title font-display text-on-surface hover:text-primary">
                     {path.title}
@@ -56,11 +62,26 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                 <p role="cell" className="tabular text-sm text-on-surface-variant">
                   {modulesText(path.modulesCount)}، {lessonsText(path.lessonsCount)} · {formatDuration(path.totalDurationSeconds)}
                 </p>
-                <p role="cell" className="tabular w-32 md:text-end">
+                <div role="cell" className="w-28 text-center">
+                  <span className={path.isPublished ? 'chip chip-primary text-xs' : 'chip chip-warn text-xs'}>
+                    {path.isPublished ? 'معتمد للنشر ✓' : 'مسودة'}
+                  </span>
+                </div>
+                <p role="cell" className="tabular w-28 md:text-end">
                   <span className={done ? 'chip chip-primary' : 'chip chip-warn'}>
                     {path.reviewedLessonsCount} / {path.lessonsCount}
                   </span>
                 </p>
+                <div role="cell" className="w-32 md:text-end">
+                  <form action={publishPathAction}>
+                    <input type="hidden" name="pathId" value={path.id} />
+                    <input type="hidden" name="publish" value={path.isPublished ? 'false' : 'true'} />
+                    <input type="hidden" name="returnTo" value="/admin" />
+                    <button type="submit" className={path.isPublished ? ghostButton : primaryButton}>
+                      {path.isPublished ? 'سحب الاعتماد' : 'اعتماد المسار'}
+                    </button>
+                  </form>
+                </div>
               </div>
             );
           })}
