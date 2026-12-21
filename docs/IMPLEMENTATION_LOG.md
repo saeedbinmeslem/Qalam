@@ -942,3 +942,20 @@ Qalam/
   - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
   - `npm test`: ✅ 63 ملفًا، 393 اختبارًا ناجحًا (+2 ملفان، +9 اختبارات).
   - لم يُجرَّب الفحص اليدوي التفاعلي في المتصفح (بدء الاختبار واختيار إجابة ثم الضغط على «لا أعرف» والتسليم ومراجعة بطاقة الوقت الموفَّر في الوضعين الفاتح والداكن وعلى الجوال) ولا `next build`.
+
+## الخطوة 39: إصلاح فشل حذف المسار بسبب قيد `quiz_questions_concept_id_fkey` (2026-12-21)
+- **السبب الجذري:** في [`005_concept_course_hierarchy.sql`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/migrations/005_concept_course_hierarchy.sql) أُنشئ قيدا `quiz_questions_concept_id_fkey` و`courses_concept_id_fkey` بصيغة `NO ACTION` غير مؤجَّلة (`NOT DEFERRABLE`). عند تنفيذ `DELETE FROM public.learning_paths WHERE id = ...` تنطلق سلسلتا حذف متوازيتان (`learning_paths → concepts` و`learning_paths → courses → modules → lessons → quiz_questions`)، فيُفحص قيد `quiz_questions_concept_id_fkey` قبل وصول الحذف التسلسلي إلى `quiz_questions` فيفشل الحذف (كما يفشل فورًا إن بقي القيد `RESTRICT` من الهجرة `003`).
+- **فحص البيانات الحية (للقراءة فقط):** 8 مسارات، 13 مفهومًا، 16 كورسًا، 90 وحدة، 780 درسًا، 1839 سؤالًا (بالتقسيم على صفحات) — `crossCourseConcept: 0` و`crossQuestionConcept: 0` و`conceptChangedQuestions: 0` و`crossPathQuestions: 0` و`legacyModules: 0`.
+- **الإصلاح:**
+  - جديد [`packages/infrastructure/src/persistence/migrations/010_fix_path_delete_cascade.sql`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/migrations/010_fix_path_delete_cascade.sql): هجرة غير مدمّرة وقابلة لإعادة التشغيل داخل `BEGIN ... COMMIT` تجعل `quiz_questions_concept_id_fkey` و`courses_concept_id_fkey` بصيغة `ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED`؛ فينجح حذف المسار المباشر في SQL ذريًا مع إبقاء منع حذف مفهوم له كورسات أو أسئلة مباشرةً.
+  - [`packages/infrastructure/src/persistence/supabase-path.repository.ts`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/supabase-path.repository.ts): تحديث `delete(id)` لحذف `courses` (`path_id = id`) أولًا (فتُحذف الوحدات والدروس وأسئلة الاختبارات عبر `CASCADE` دون المساس بالمفاهيم)، ثم حذف `learning_paths` (`id = id`) عبر دالة مساعدة `removeWhere(table, column, value)` — طلبان HTTP فقط أيًا كان حجم المسار، ويعمل فورًا حتى قبل تشغيل الهجرة `010`.
+  - [`docs/DEPLOYMENT.md`](file:///d:/my-projects/Qalam/docs/DEPLOYMENT.md): توثيق تشغيل الهجرة `010` غير المدمّرة.
+- **الاختبارات:**
+  - [`packages/infrastructure/src/persistence/supabase-path.repository.test.ts`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/supabase-path.repository.test.ts): التحقق من ترتيب الحذف (`courses` بـ `path_id` ثم `learning_paths` بـ `id`) والتوقف عن حذف المسار إذا فشل حذف كورساته.
+- **ملاحظة متابعة (خارج نطاق هذا الإصلاح):** `UpdateCourseUseCase` لا يحدّث `quiz_questions.concept_id` عند نقل كورس إلى مفهوم آخر في نفس المسار، ما قد يُربك حساب الإتقان أو يمنع حذف المفهوم القديم لاحقًا.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 63 ملفًا، 394 اختبارًا ناجحًا (+1 اختبار).
+  - لم يُطبَّق `010_fix_path_delete_cascade.sql` على قاعدة Supabase الحية (يلزم تشغيله مرة واحدة في SQL Editor)، ولم يُختبر حذف مسار حقيقي من المتصفح كي لا تُحذف بيانات المالك.

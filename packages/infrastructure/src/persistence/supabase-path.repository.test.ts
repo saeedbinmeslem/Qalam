@@ -188,10 +188,55 @@ describe('SupabasePathRepository', () => {
     expect(deletes.some((d) => d.id === 'course-1-basics')).toBe(false);
   });
 
-  it('يحذف مسارًا بمعرّفه', async () => {
-    const { client, deletes } = fakeClient([]);
+  it('يحذف كورسات المسار قبل المسار نفسه لتجنّب تعارض مفاتيح quiz_questions وconcepts', async () => {
+    const ops: Array<{ table: string; column: string; value: string }> = [];
+    const client: SupabaseDataClient = {
+      from: (table) => ({
+        select: () => {
+          const query: SupabaseQuery = {
+            eq: () => query,
+            then: (ok, fail) => Promise.resolve({ data: [], error: null }).then(ok, fail),
+          };
+          return query;
+        },
+        upsert: async () => ({ error: null }),
+        delete: () => ({
+          eq: async (column, value) => {
+            ops.push({ table, column, value });
+            return { error: null };
+          },
+        }),
+      }),
+    };
     await new SupabasePathRepository(client).delete(createPathId('p1'));
-    expect(deletes).toEqual([{ table: 'learning_paths', id: 'p1' }]);
+    expect(ops).toEqual([
+      { table: 'courses', column: 'path_id', value: 'p1' },
+      { table: 'learning_paths', column: 'id', value: 'p1' },
+    ]);
+  });
+
+  it('يتوقف عن حذف المسار إذا فشل حذف كورساته', async () => {
+    const ops: Array<{ table: string; column: string; value: string }> = [];
+    const client: SupabaseDataClient = {
+      from: (table) => ({
+        select: () => {
+          const query: SupabaseQuery = {
+            eq: () => query,
+            then: (ok, fail) => Promise.resolve({ data: [], error: null }).then(ok, fail),
+          };
+          return query;
+        },
+        upsert: async () => ({ error: null }),
+        delete: () => ({
+          eq: async (column, value) => {
+            ops.push({ table, column, value });
+            return table === 'courses' ? { error: { message: 'boom' } } : { error: null };
+          },
+        }),
+      }),
+    };
+    await expect(new SupabasePathRepository(client).delete(createPathId('p1'))).rejects.toThrow('تعذّر حذف courses: boom');
+    expect(ops).toEqual([{ table: 'courses', column: 'path_id', value: 'p1' }]);
   });
 });
 

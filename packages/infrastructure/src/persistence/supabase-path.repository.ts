@@ -257,6 +257,10 @@ export class SupabasePathRepository implements PathRepositoryPort {
   }
 
   async delete(id: PathId): Promise<void> {
+    // نحذف الكورسات أولًا فتُحذف معها الوحدات والدروس وأسئلة الاختبارات عبر CASCADE
+    // دون حذف المفاهيم بعد، فلا يُنتهك قيد quiz_questions_concept_id_fkey (أو courses_concept_id_fkey)
+    // حتى قبل تطبيق الهجرة 010 أو إن بقي القيد RESTRICT/NO ACTION غير مؤجَّل في Postgres.
+    await this.removeWhere('courses', 'path_id', id);
     await this.remove('learning_paths', id);
   }
 
@@ -267,7 +271,11 @@ export class SupabasePathRepository implements PathRepositoryPort {
   }
 
   private async remove(table: string, id: string): Promise<void> {
-    const { error } = await this.client.from(table).delete().eq('id', id);
+    await this.removeWhere(table, 'id', id);
+  }
+
+  private async removeWhere(table: string, column: string, value: string): Promise<void> {
+    const { error } = await this.client.from(table).delete().eq(column, value);
     if (error) throw new Error(`تعذّر حذف ${table}: ${error.message}`);
   }
 
