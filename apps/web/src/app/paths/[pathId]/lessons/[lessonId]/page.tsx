@@ -2,10 +2,10 @@
  * @file page.tsx
  * @description صفحة الدرس: مقطع يوتيوب محدد بالبداية والنهاية، مع الملخص والمصدر والتنقل. بلا منطق عمل.
  */
-import { createLessonId, createPathId } from '@qalam/domain';
+import { QUIZ_PASS_PERCENT, createLessonId, createPathId } from '@qalam/domain';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { completeLessonAction, submitQuizAction, summarizeLessonAction } from './actions';
+import { completeLessonAction, submitQuizAction, summarizeLessonAction, watchLessonAction } from './actions';
 import { formatDuration } from '../../../../../components/format';
 import { AskQalam } from '../../../../../components/ask-qalam';
 import { InlinePending, PendingButton } from '../../../../../components/inline-pending';
@@ -23,10 +23,10 @@ export default async function LessonPage({
   searchParams,
 }: {
   params: Promise<{ pathId: string; lessonId: string }>;
-  searchParams: Promise<{ summaryError?: string }>;
+  searchParams: Promise<{ summaryError?: string; quizRequired?: string }>;
 }) {
   const { pathId, lessonId } = await params;
-  const { summaryError } = await searchParams;
+  const { summaryError, quizRequired } = await searchParams;
   // صفحات الدروس تتطلب تسجيل الدخول لأن التقدم والأحداث تُسجَّل باسم المتعلم
   const auth = await getAuth();
   const user = await auth.getCurrentUser.execute();
@@ -49,7 +49,11 @@ export default async function LessonPage({
   });
   const progress = await getPathProgress.execute({ userId: user.id, pathId: createPathId(pathId) });
   const alreadyCompleted = progress.completedLessonIds.has(lessonId);
+  const alreadyWatched = progress.watchedLessonIds.has(lessonId);
+  const lastQuizPercent = progress.quizPercentByLesson.get(lessonId);
+  const passedQuiz = lastQuizPercent !== undefined && lastQuizPercent >= QUIZ_PASS_PERCENT;
   const quiz = await getLessonQuiz.execute({ lessonId });
+  const hasQuiz = quiz.length > 0;
   const lessonHref = (id: string) => `/paths/${pathId}/lessons/${id}`;
 
   return (
@@ -104,12 +108,19 @@ export default async function LessonPage({
 
       {lesson.notes || lesson.studyGuide || lesson.summary ? <AskQalam pathId={pathId} lessonId={lessonId} /> : null}
 
-      {quiz.length > 0 ? (
-        <section className="mt-10 max-w-[40rem]" aria-labelledby="quiz-title">
+      {hasQuiz ? (
+        <section id="quiz-section" tabIndex={-1} className="mt-10 max-w-[40rem] scroll-mt-8 focus:outline-none" aria-labelledby="quiz-title">
           <h2 id="quiz-title" className="font-display text-xl font-semibold text-on-surface">
             اختبر فهمك
           </h2>
-          <p className="mt-1 text-sm text-on-surface-variant">عدد الأسئلة: {quiz.length}. اختر إجابة واحدة لكل سؤال.</p>
+          <p className="mt-1 text-sm text-on-surface-variant">
+            عدد الأسئلة: {quiz.length}. اختر إجابة واحدة لكل سؤال. درجة الاجتياز: {QUIZ_PASS_PERCENT}%، ويُسجَّل الدرس كمكتمل تلقائيًا عند الاجتياز.
+          </p>
+          {quizRequired === '1' && !passedQuiz ? (
+            <p role="alert" className="mt-3 rounded-md border border-error/40 bg-error-container/30 px-3 py-2 text-sm text-error">
+              لهذا الدرس اختبار معتمد؛ اجتَزه بنسبة {QUIZ_PASS_PERCENT}% على الأقل لإتمام الدرس.
+            </p>
+          ) : null}
           <form action={submitQuizAction} className="mt-5 space-y-6">
             <input type="hidden" name="pathId" value={pathId} />
             <input type="hidden" name="lessonId" value={lessonId} />
@@ -141,29 +152,81 @@ export default async function LessonPage({
       <p className="mt-8 text-sm text-on-surface-variant">
         تقدمك في المسار: {progress.completedCount} من {progress.totalCount} ({progress.percent}%)
       </p>
-      {alreadyCompleted ? (
+      {hasQuiz && passedQuiz ? (
+        <p role="status" className="mt-2 inline-block chip chip-progress">
+          أتقنتَ الدرس ✓
+        </p>
+      ) : alreadyCompleted && (!hasQuiz || lastQuizPercent === undefined) ? (
         <p role="status" className="mt-2 inline-block chip chip-progress">
           ✓ أكملت هذا الدرس
         </p>
+      ) : hasQuiz && lastQuizPercent !== undefined ? (
+        <p role="status" className="mt-2 inline-block chip chip-warn">
+          آخر نتيجة: {lastQuizPercent}% — لم تبلغ درجة الاجتياز ({QUIZ_PASS_PERCENT}%)
+          {alreadyWatched ? ' · شوهد فقط' : ''}
+        </p>
+      ) : hasQuiz && alreadyWatched ? (
+        <p role="status" className="mt-2 inline-block chip chip-warn">
+          شوهد فقط · بانتظار اجتياز الاختبار
+        </p>
       ) : null}
 
-      <form action={completeLessonAction} className="mt-6">
-        <input type="hidden" name="pathId" value={pathId} />
-        <input type="hidden" name="lessonId" value={lessonId} />
-        <input type="hidden" name="nextLessonId" value={next?.id ?? ''} />
-        <button
-          type="submit"
-          className="btn-filled"
-        >
-          {alreadyCompleted
-            ? next
-              ? 'الانتقال إلى الدرس التالي'
-              : 'العودة إلى المسار'
-            : next
-              ? 'أكملت الدرس، انتقل إلى التالي'
-              : 'أكملت الدرس'}
-        </button>
-      </form>
+      {hasQuiz ? (
+        passedQuiz ? (
+          <div className="mt-6">
+            <Link href={next ? lessonHref(next.id) : `/paths/${pathId}`} className="btn-filled">
+              {next ? 'الانتقال إلى الدرس التالي' : 'العودة إلى المسار'}
+            </Link>
+          </div>
+        ) : alreadyCompleted ? (
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            <a href="#quiz-section" className="btn-filled">
+              {lastQuizPercent !== undefined ? 'أعد الاختبار للتحقق من فهمك' : 'اختبر فهمك'}
+            </a>
+            <Link
+              href={next ? lessonHref(next.id) : `/paths/${pathId}`}
+              className="text-sm text-on-surface-variant underline underline-offset-4 hover:text-on-surface"
+            >
+              {next ? 'الانتقال إلى الدرس التالي' : 'العودة إلى المسار'}
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            <a href="#quiz-section" className="btn-filled">
+              اختبر فهمك لإتمام الدرس
+            </a>
+            <form action={watchLessonAction}>
+              <input type="hidden" name="pathId" value={pathId} />
+              <input type="hidden" name="lessonId" value={lessonId} />
+              <input type="hidden" name="nextLessonId" value={next?.id ?? ''} />
+              <button
+                type="submit"
+                className="text-sm text-on-surface-variant underline underline-offset-4 hover:text-on-surface"
+              >
+                تخطّ الآن (تابِع المشاهدة فقط)
+              </button>
+            </form>
+          </div>
+        )
+      ) : (
+        <form action={completeLessonAction} className="mt-6">
+          <input type="hidden" name="pathId" value={pathId} />
+          <input type="hidden" name="lessonId" value={lessonId} />
+          <input type="hidden" name="nextLessonId" value={next?.id ?? ''} />
+          <button
+            type="submit"
+            className="btn-filled"
+          >
+            {alreadyCompleted
+              ? next
+                ? 'الانتقال إلى الدرس التالي'
+                : 'العودة إلى المسار'
+              : next
+                ? 'أكملت الدرس، انتقل إلى التالي'
+                : 'أكملت الدرس'}
+          </button>
+        </form>
+      )}
 
       <nav aria-label="الدروس" className="mt-12 flex justify-between gap-4 border-t border-outline-variant pt-6">
         {previous ? (

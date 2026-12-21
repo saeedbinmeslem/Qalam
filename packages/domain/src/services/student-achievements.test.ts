@@ -16,6 +16,7 @@ import {
   LearningPath,
   Lesson,
   Module,
+  QUIZ_PASS_PERCENT,
   VideoSegment,
 } from '../index.js';
 
@@ -187,6 +188,34 @@ describe('student-achievements domain service', () => {
     expect(res.stats.passedQuizzesCount).toBe(3);
     expect(res.analysis.strengths.length).toBeGreaterThan(0);
     expect(res.recentActivities).toHaveLength(6);
+  });
+
+  it('يعتمد QUIZ_PASS_PERCENT في عدّ الاختبارات المجتازة (65% راسب و70% ناجح)', () => {
+    const now = new Date('2026-11-09T12:00:00Z');
+    const events = [
+      new LearningEvent({
+        userId: 'u1',
+        type: 'attempt_submitted',
+        payload: { kind: 'quiz', lessonId: 'l1', percent: 65, pathId: 'test-path-1' },
+        occurredAt: new Date('2026-11-08T12:00:00Z'),
+      }),
+      new LearningEvent({
+        userId: 'u1',
+        type: 'attempt_submitted',
+        payload: { kind: 'quiz', lessonId: 'l2', percent: QUIZ_PASS_PERCENT, pathId: 'test-path-1' },
+        occurredAt: now,
+      }),
+    ];
+
+    const res = calculateStudentAchievements({
+      paths: [path],
+      concepts: [concept1, concept2],
+      events,
+      now,
+    });
+
+    expect(res.stats.totalQuizzesTaken).toBe(2);
+    expect(res.stats.passedQuizzesCount).toBe(1);
   });
 
   it('يحسب السلسلة streakDays بدقة عند الانقطاع أو استمرار الأيام', () => {

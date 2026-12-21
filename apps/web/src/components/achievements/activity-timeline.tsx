@@ -5,7 +5,7 @@
  */
 
 import Link from 'next/link';
-import type { RecentActivityItem } from '@qalam/domain';
+import { QUIZ_PASS_PERCENT, type RecentActivityItem } from '@qalam/domain';
 
 interface ActivityTimelineProps {
   activities: RecentActivityItem[];
@@ -79,7 +79,7 @@ export function ActivityTimeline({ activities }: ActivityTimelineProps) {
                 {act.score !== undefined && (
                   <span
                     className={`tabular font-display text-sm font-bold ${
-                      act.score >= 70 ? 'text-secondary-strong' : 'text-error'
+                      act.score >= QUIZ_PASS_PERCENT ? 'text-secondary-strong' : 'text-error'
                     }`}
                   >
                     {act.score}%

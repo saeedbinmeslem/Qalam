@@ -44,7 +44,7 @@ function buildPath(): LearningPath {
   return path;
 }
 
-const event = (type: 'lesson_completed' | 'lesson_opened', lessonId: unknown) =>
+const event = (type: 'lesson_completed' | 'lesson_opened' | 'lesson_watched', lessonId: unknown) =>
   new LearningEvent({ userId: 'u', type, payload: { lessonId }, occurredAt: new Date() });
 
 describe('calculatePathProgress (تقدم المتعلم)', () => {
@@ -57,6 +57,24 @@ describe('calculatePathProgress (تقدم المتعلم)', () => {
   it('يحتسب الإكمال فقط، لا الفتح', () => {
     const progress = calculatePathProgress(buildPath(), [event('lesson_opened', 'a')]);
     expect(progress.completedCount).toBe(0);
+  });
+
+  it('المشاهدة فقط (lesson_watched) لا تُحتسب في الإكمال أو النسبة، وتُزال عند الإكمال أو التخطي', () => {
+    const watchedOnly = calculatePathProgress(buildPath(), [event('lesson_watched', 'a'), event('lesson_watched', 'b')]);
+    expect(watchedOnly).toMatchObject({ completedCount: 0, skippedCount: 0, percent: 0 });
+    expect([...watchedOnly.watchedLessonIds]).toEqual(['a', 'b']);
+    expect(watchedOnly.nextLesson?.id).toBe('a');
+
+    const skip = new LearningEvent({
+      userId: 'u',
+      type: 'plan_decision',
+      payload: { decision: 'skip_lesson', lessonId: 'b', reason: 'أتقن المفهوم' },
+      occurredAt: new Date(),
+    });
+    const afterDone = calculatePathProgress(buildPath(), [event('lesson_watched', 'a'), event('lesson_watched', 'b'), event('lesson_completed', 'a'), skip]);
+    expect([...afterDone.watchedLessonIds]).toEqual([]);
+    expect(afterDone.completedCount).toBe(1);
+    expect(afterDone.skippedCount).toBe(1);
   });
 
   it('لا يعدّ الإكمال المكرر ولا دروس مسارات أخرى', () => {

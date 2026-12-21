@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import type { QuizPerformanceData } from '@qalam/domain';
+import { QUIZ_PASS_PERCENT, type QuizPerformanceData } from '@qalam/domain';
 
 interface QuizTrendChartProps {
   data: QuizPerformanceData;
@@ -121,10 +121,10 @@ export function QuizTrendChart({ data }: QuizTrendChartProps) {
             className="h-auto w-full select-none overflow-visible"
             onMouseLeave={() => setHoverIndex(null)}
           >
-            {/* خطوط الشبكة المرجعية (0%, 50%, 70% النجاح, 100%) */}
-            {[0, 50, 70, 100].map((val) => {
+            {/* خطوط الشبكة المرجعية (0%, 50%, خط النجاح, 100%) */}
+            {[0, 50, QUIZ_PASS_PERCENT, 100].map((val) => {
               const y = padTop + chartH - (val / 100) * chartH;
-              const isPassLine = val === 70;
+              const isPassLine = val === QUIZ_PASS_PERCENT;
               return (
                 <g key={val}>
                   <line
@@ -186,7 +186,7 @@ export function QuizTrendChart({ data }: QuizTrendChartProps) {
             {/* النقاط الفعلية للاختبارات */}
             {coords.map((c, idx) => {
               const isHovered = hoverIndex === idx;
-              const isPass = c.point.score >= 70;
+              const isPass = c.point.score >= QUIZ_PASS_PERCENT;
               const isHigh = c.point.score >= 85;
 
               const fillColor = isHigh
@@ -246,7 +246,7 @@ export function QuizTrendChart({ data }: QuizTrendChartProps) {
               <div className="mt-2 space-y-1 border-t border-outline-variant pt-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-on-surface-variant">الدرجة:</span>
-                  <span className={`tabular font-bold ${activeCoord.point.score >= 70 ? 'text-secondary-strong' : 'text-error'}`}>
+                  <span className={`tabular font-bold ${activeCoord.point.score >= QUIZ_PASS_PERCENT ? 'text-secondary-strong' : 'text-error'}`}>
                     {activeCoord.point.score}%
                   </span>
                 </div>

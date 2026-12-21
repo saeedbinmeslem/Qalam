@@ -10,7 +10,7 @@ import { getAuth } from '../../../../../composition/auth';
 import { getLessonSummarizer } from '../../../../../composition/admin';
 import { getContainer } from '../../../../../composition/container';
 
-/** يصحّح الاختبار في الخادم ويسجّل المحاولة، ثم يفتح صفحة النتيجة (الإجابات في الرابط بصيغة id:index) */
+/** يصحّح الاختبار في الخادم ويحفظ المحاولة بمعرّف `attemptId`، ثم يفتح صفحة النتيجة برابط قصير */
 export async function submitQuizAction(formData: FormData): Promise<void> {
   const pathId = String(formData.get('pathId') ?? '');
   const lessonId = String(formData.get('lessonId') ?? '');
@@ -24,14 +24,11 @@ export async function submitQuizAction(formData: FormData): Promise<void> {
   }
 
   const { submitQuiz, learningAgent } = await getContainer();
-  await submitQuiz.execute({ userId: user.id, pathId, lessonId, answers });
+  const { attemptId } = await submitQuiz.execute({ userId: user.id, pathId, lessonId, answers });
   // الوكيل يقرأ النتيجة الجديدة ويسجّل قراره؛ فشله لا يمنع عرض نتيجة الاختبار
   await learningAgent.run({ userId: user.id, pathId: createPathId(pathId) }).catch(() => null);
 
-  const encoded = Object.entries(answers)
-    .map(([id, index]) => `${id}:${index}`)
-    .join(',');
-  redirect(`/paths/${pathId}/lessons/${lessonId}/quiz?a=${encodeURIComponent(encoded)}`);
+  redirect(`/paths/${pathId}/lessons/${lessonId}/quiz?attempt=${encodeURIComponent(attemptId)}`);
 }
 
 export async function completeLessonAction(formData: FormData): Promise<void> {
@@ -42,10 +39,28 @@ export async function completeLessonAction(formData: FormData): Promise<void> {
   const user = await (await getAuth()).getCurrentUser.execute();
   if (!user) redirect('/login');
 
+  const { completeLesson } = await getContainer();
+  const res = await completeLesson.execute({ userId: user.id, pathId, lessonId });
+  if (!res.completed) {
+    redirect(`/paths/${pathId}/lessons/${lessonId}?quizRequired=1#quiz-section`);
+  }
+
+  redirect(nextLessonId ? `/paths/${pathId}/lessons/${nextLessonId}` : `/paths/${pathId}`);
+}
+
+/** تخطّي اختبار الدرس مؤقتًا لمتابعة المشاهدة فقط: يسجّل `lesson_watched` ولا يحتسبه مكتملًا */
+export async function watchLessonAction(formData: FormData): Promise<void> {
+  const pathId = String(formData.get('pathId') ?? '');
+  const lessonId = String(formData.get('lessonId') ?? '');
+  const nextLessonId = String(formData.get('nextLessonId') ?? '');
+
+  const user = await (await getAuth()).getCurrentUser.execute();
+  if (!user) redirect('/login');
+
   const { recordLearningEvent } = await getContainer();
   await recordLearningEvent.execute({
     userId: user.id,
-    type: 'lesson_completed',
+    type: 'lesson_watched',
     payload: { pathId, lessonId },
   });
 

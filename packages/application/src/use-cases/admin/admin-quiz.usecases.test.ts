@@ -29,7 +29,7 @@ import {
   UpdateQuestionUseCase,
   type QuizAdminDeps,
 } from './admin-quiz.usecases.js';
-import { GetLessonQuizUseCase, GetQuizResultUseCase, SubmitQuizUseCase } from '../learner-quiz.usecases.js';
+import { CompleteLessonUseCase, GetLessonQuizUseCase, GetQuizAttemptResultUseCase, ListLessonQuizAttemptsUseCase, SubmitQuizUseCase } from '../learner-quiz.usecases.js';
 import { parseGeneratedQuestions } from './generated-questions.js';
 import { seedPathWithModule } from '../../test-support/admin-seed.js';
 
@@ -325,10 +325,18 @@ describe('اعتماد الأسئلة وتجربة المتعلم', () => {
     await expect(new ApproveQuestionUseCase(deps).execute({ actor: stranger, questionId: first!.id })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it('التسليم يصحّح ويسجّل محاولة بالمفاهيم الضعيفة، ويرفض عند غياب اختبار معتمد', async () => {
+  it('التسليم يصحّح ويحفظ المحاولة بمعرّف وإجابات وأسئلة خاطئة، وجلب النتيجة محصور بصاحبها وبالدرس', async () => {
     const { deps, pathId, lessonId } = await setup();
     const events: LearningEvent[] = [];
-    const submit = new SubmitQuizUseCase(deps.questions, { record: async (e) => void events.push(e) }, { now: () => new Date('2026-01-01') });
+    let seq = 0;
+    const ids = { next: (prefix: string) => `${prefix}-${++seq}` };
+    let tick = 0;
+    const clock = { now: () => new Date(2026, 0, 1, 10, 0, tick++) };
+    const eventReader = {
+      listByUser: async (userId: string, types?: readonly LearningEvent['type'][]) =>
+        events.filter((e) => e.userId === userId && (!types || types.includes(e.type))),
+    };
+    const submit = new SubmitQuizUseCase(deps.questions, { record: async (e) => void events.push(e) }, clock, eventReader, ids);
 
     await expect(submit.execute({ userId: 'u', pathId, lessonId, answers: {} })).rejects.toThrow('لا يوجد اختبار');
 
@@ -338,15 +346,92 @@ describe('اعتماد الأسئلة وتجربة المتعلم', () => {
     }
     const [q1, q2] = await new ListLessonQuestionsUseCase(deps).execute({ actor: admin, lessonId });
 
-    const result = await submit.execute({ userId: 'u', pathId, lessonId, answers: { [q1!.id]: q1!.correctIndex, [q2!.id]: (q2!.correctIndex + 1) % 3 } });
-    expect(result).toMatchObject({ correct: 1, total: 2, percent: 50, weakConceptIds: ['c1'] });
+    const submitted = await submit.execute({
+      userId: 'u',
+      pathId,
+      lessonId,
+      answers: { [q1!.id]: q1!.correctIndex, [q2!.id]: (q2!.correctIndex + 1) % 3, extra: 99 },
+    });
+    expect(submitted.attemptId).toBe('att-1');
+    expect(submitted.result).toMatchObject({ correct: 1, total: 2, percent: 50, weakConceptIds: ['c1'] });
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: 'attempt_submitted', userId: 'u' });
-    expect(events[0]?.payload).toMatchObject({ kind: 'quiz', lessonId, correct: 1, total: 2, percent: 50 });
+    expect(events[0]?.payload).toMatchObject({
+      kind: 'quiz',
+      attemptId: 'att-1',
+      lessonId,
+      questionIds: [q1!.id, q2!.id],
+      answers: { [q1!.id]: q1!.correctIndex, [q2!.id]: (q2!.correctIndex + 1) % 3 },
+      wrongQuestionIds: [q2!.id],
+      correct: 1,
+      total: 2,
+      percent: 50,
+    });
 
-    // صفحة النتيجة تصحّح بلا تسجيل
-    const again = await new GetQuizResultUseCase(deps.questions).execute({ lessonId, answers: { [q1!.id]: q1!.correctIndex } });
-    expect(again.correct).toBe(1);
+    // جلب النتيجة بالمعرّف المحفوظ يعمل لصاحب المحاولة والدرس الصحيح فقط، ولا يسجّل حدثًا جديدًا
+    const getResult = new GetQuizAttemptResultUseCase(deps.questions, eventReader);
+    const saved = await getResult.execute({ userId: 'u', lessonId, attemptId: 'att-1' });
+    expect(saved?.result).toMatchObject({ correct: 1, total: 2, percent: 50 });
     expect(events).toHaveLength(1);
+
+    // منع الوصول من مستخدم آخر أو درس آخر أو معرّف عشوائي
+    expect(await getResult.execute({ userId: 'other', lessonId, attemptId: 'att-1' })).toBeNull();
+    expect(await getResult.execute({ userId: 'u', lessonId: 'other-lesson', attemptId: 'att-1' })).toBeNull();
+    expect(await getResult.execute({ userId: 'u', lessonId, attemptId: 'missing' })).toBeNull();
+
+    // قائمة المحاولات تعيد الأحدث أولًا
+    await submit.execute({ userId: 'u', pathId, lessonId, answers: { [q1!.id]: q1!.correctIndex, [q2!.id]: q2!.correctIndex } });
+    const history = await new ListLessonQuizAttemptsUseCase(eventReader).execute({ userId: 'u', lessonId });
+    expect(history.map((h) => [h.attemptId, h.percent])).toEqual([['att-2', 100], ['att-1', 50]]);
+  });
+
+  it('عند اجتياز الاختبار يُسجَّل lesson_completed تلقائيًا مرة واحدة، وCompleteLessonUseCase يمنع الإكمال قبل الاجتياز', async () => {
+    const { deps, pathId, lessonId } = await setup();
+    const events: LearningEvent[] = [];
+    let tick = 0;
+    const clock = { now: () => new Date(2026, 0, 1, 0, 0, tick++) };
+    const eventReader = {
+      listByUser: async (userId: string, types?: readonly LearningEvent['type'][]) =>
+        events.filter((e) => e.userId === userId && (!types || types.includes(e.type))),
+    };
+    const recorder = { record: async (e: LearningEvent) => void events.push(e) };
+    let seq = 0;
+    const ids = { next: (prefix: string) => `${prefix}-${++seq}` };
+    const submit = new SubmitQuizUseCase(deps.questions, recorder, clock, eventReader, ids);
+    const complete = new CompleteLessonUseCase(deps.questions, eventReader, recorder, clock);
+
+    // درس بلا اختبار معتمد: الإكمال اليدوي يعمل ولا يتكرر
+    expect(await complete.execute({ userId: 'no-quiz', pathId, lessonId })).toEqual({ completed: true, alreadyCompleted: false });
+    expect(await complete.execute({ userId: 'no-quiz', pathId, lessonId })).toEqual({ completed: true, alreadyCompleted: true });
+    expect(events.filter((e) => e.userId === 'no-quiz' && e.type === 'lesson_completed')).toHaveLength(1);
+
+    // بعد اعتماد الاختبار: لا يُسمح بالإكمال اليدوي قبل الاجتياز
+    await new GenerateQuestionsUseCase(deps).execute({ actor: admin, pathId, lessonId, count: 2 });
+    for (const q of await new ListLessonQuestionsUseCase(deps).execute({ actor: admin, lessonId })) {
+      await new ApproveQuestionUseCase(deps).execute({ actor: admin, questionId: q.id });
+    }
+    const [q1, q2] = await new ListLessonQuestionsUseCase(deps).execute({ actor: admin, lessonId });
+
+    expect(await complete.execute({ userId: 'u', pathId, lessonId })).toEqual({ completed: false, reason: 'quiz_required' });
+    expect(events.filter((e) => e.userId === 'u' && e.type === 'lesson_completed')).toHaveLength(0);
+
+    // إكمال قديم (قبل وجود الاختبار) يبقى محفوظًا دون خطأ
+    expect(await complete.execute({ userId: 'no-quiz', pathId, lessonId })).toEqual({ completed: true, alreadyCompleted: true });
+
+    // الرسوب (50%) لا يسجّل إكمالًا ولا يفتح الإكمال اليدوي
+    await submit.execute({ userId: 'u', pathId, lessonId, answers: { [q1!.id]: q1!.correctIndex, [q2!.id]: (q2!.correctIndex + 1) % 3 } });
+    expect(events.filter((e) => e.userId === 'u' && e.type === 'lesson_completed')).toHaveLength(0);
+    expect(await complete.execute({ userId: 'u', pathId, lessonId })).toEqual({ completed: false, reason: 'quiz_required' });
+
+    // الاجتياز (100%) يسجّل lesson_completed تلقائيًا مع source: 'quiz_pass'
+    const pass = await submit.execute({ userId: 'u', pathId, lessonId, answers: { [q1!.id]: q1!.correctIndex, [q2!.id]: q2!.correctIndex } });
+    expect(pass.result.percent).toBe(100);
+    const completions = events.filter((e) => e.userId === 'u' && e.type === 'lesson_completed');
+    expect(completions).toHaveLength(1);
+    expect(completions[0]?.payload).toMatchObject({ pathId, lessonId, source: 'quiz_pass' });
+
+    // إعادة اجتياز الاختبار لا تكرّر حدث lesson_completed
+    await submit.execute({ userId: 'u', pathId, lessonId, answers: { [q1!.id]: q1!.correctIndex, [q2!.id]: q2!.correctIndex } });
+    expect(events.filter((e) => e.userId === 'u' && e.type === 'lesson_completed')).toHaveLength(1);
   });
 });

@@ -127,6 +127,24 @@ describe('LearningAgent', () => {
     expect(calls).toBe(0);
   });
 
+  it('اجتياز الاختبار مع الإكمال التلقائي يقود إلى proceed نحو الدرس التالي وببصمة مستقرة بلا تكرار', async () => {
+    const { agent, store, quiz } = setup();
+    quiz('l1', 80);
+    store.push(new LearningEvent({ userId: 'u', type: 'lesson_completed', payload: { pathId: 'p', lessonId: 'l1', source: 'quiz_pass' }, occurredAt: new Date(2026, 0, 1, 1, 1) }));
+
+    const first = (await agent.run({ userId: 'u', pathId }))!;
+    expect(first.isNew).toBe(true);
+    expect(first.decision.action).toBe('proceed');
+    expect(first.decision.lessonId).toBe('l2');
+    expect(first.lessonTitle).toBe('درس l2');
+
+    // إعادة استدعاء الوكيل في صفحة النتيجة تعيد القرار نفسه بلا تسجيل مكرّر
+    const replay = (await agent.run({ userId: 'u', pathId }))!;
+    expect(replay.isNew).toBe(false);
+    expect(replay.decision.evidenceKey).toBe(first.decision.evidenceKey);
+    expect(planDecisions(store)).toHaveLength(1);
+  });
+
   it('يعيد null عند انتهاء المسار، ويرمي إن لم يوجد المسار', async () => {
     const { agent, store } = setup();
     for (const id of ['l1', 'l2']) {

@@ -1,7 +1,7 @@
 /**
  * @file page.tsx
- * @description الاختبار التشخيصي: بلا `a` يعرض الأسئلة، ومعه يعرض النتيجة والدروس المتخطاة بأسبابها.
- * الأسئلة معتمدة فقط، والتصحيح في الخادم، والصفحة لا تسجّل شيئًا (التسجيل عند التسليم).
+ * @description الاختبار التشخيصي: بلا `attempt` يعرض الأسئلة، ومعه يعرض نتيجة المحاولة المحفوظة في الخادم
+ * والدروس المتخطاة بأسبابها (بلا إجابات في الرابط). الأسئلة معتمدة فقط.
  */
 import Link from 'next/link';
 import { BackLink } from '../../../../components/back-link';
@@ -15,43 +15,41 @@ export const dynamic = 'force-dynamic';
 // الصياغة بالذكاء الاصطناعي تجري بعد الاستجابة (after) وقد تستغرق دقيقة على Gemini المجاني
 export const maxDuration = 60;
 
-function parseAnswers(raw: string | undefined): Record<string, number> {
-  const answers: Record<string, number> = {};
-  for (const part of (raw ?? '').split(',')) {
-    const [id, index] = part.split(':');
-    if (id && index !== undefined && /^\d+$/.test(index)) answers[id] = Number(index);
-  }
-  return answers;
-}
-
 export default async function DiagnosticPage({
   params,
   searchParams,
 }: {
   params: Promise<{ pathId: string }>;
-  searchParams: Promise<{ a?: string }>;
+  searchParams: Promise<{ attempt?: string }>;
 }) {
   const { pathId } = await params;
-  const { a } = await searchParams;
+  const { attempt } = await searchParams;
   const user = await (await getAuth()).getCurrentUser.execute();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/paths/${pathId}/diagnostic`)}`);
 
-  const { getDiagnostic, getDiagnosticResult } = await getContainer();
+  const { getDiagnostic, getDiagnosticAttemptResult } = await getContainer();
   const questions = await getDiagnostic.execute({ pathId }).catch(() => null);
   if (!questions) notFound();
   const back = `/paths/${pathId}`;
 
-  if (questions.length === 0) {
-    return (
-      <div className="mx-auto max-w-2xl px-5 md:px-8 py-16">
-        <p className="text-on-surface-variant">لا يوجد اختبار تشخيصي لهذا المسار بعد. ابدأ من الدرس الأول.</p>
-        <div className="mt-4"><BackLink href={back}>العودة إلى المسار</BackLink></div>
-      </div>
-    );
-  }
-
-  if (a) {
-    const outcome = await getDiagnosticResult.execute({ pathId, answers: parseAnswers(a) });
+  if (attempt) {
+    const outcome = await getDiagnosticAttemptResult.execute({ userId: user.id, pathId, attemptId: attempt });
+    if (!outcome) {
+      return (
+        <div className="mx-auto max-w-2xl px-5 md:px-8 py-16">
+          <h1 className="font-display text-headline text-on-surface">نتيجة الاختبار التشخيصي</h1>
+          <p className="mt-3 text-on-surface-variant">لم يُعثر على هذه المحاولة أو لا تملك صلاحية عرضها.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link href={`/paths/${pathId}/diagnostic`} className="btn-filled">
+              العودة إلى الاختبار التشخيصي
+            </Link>
+            <Link href={back} className="btn-outlined">
+              العودة إلى المسار
+            </Link>
+          </div>
+        </div>
+      );
+    }
     const { result, skippedLessons } = outcome;
     return (
       <div className="mx-auto max-w-2xl px-5 md:px-8 py-12">
@@ -89,6 +87,15 @@ export default async function DiagnosticPage({
             متابعة المسار
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  if (questions.length === 0) {
+    return (
+      <div className="mx-auto max-w-2xl px-5 md:px-8 py-16">
+        <p className="text-on-surface-variant">لا يوجد اختبار تشخيصي لهذا المسار بعد. ابدأ من الدرس الأول.</p>
+        <div className="mt-4"><BackLink href={back}>العودة إلى المسار</BackLink></div>
       </div>
     );
   }

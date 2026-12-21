@@ -6,7 +6,7 @@ import { Module } from '../entities/module.js';
 import { LearningEvent } from '../value-objects/learning-event.js';
 import { createConceptId, createCourseId, createLessonId, createModuleId, createPathId } from '../value-objects/identifiers.js';
 import { VideoSegment } from '../value-objects/video-segment.js';
-import { decideNextStep } from './learning-agent-rules.js';
+import { QUIZ_PASS_PERCENT, decideNextStep } from './learning-agent-rules.js';
 
 // l1,l2 على المفهوم a في كورسين مختلفين (l2 بديل l1)، وl3 على المفهوم b
 function buildPath(lessonConcepts: Array<[string, string]> = [['l1', 'a'], ['l2', 'a'], ['l3', 'b']]) {
@@ -56,6 +56,17 @@ describe('decideNextStep', () => {
     expect(d.action).toBe('retake_quiz');
     expect(d.lessonId).toBe('l1');
     expect(d.consecutiveFailures).toBe(1);
+  });
+
+  it('درجة 65% تُعدّ غير مجتازة، ودرجة العتبة QUIZ_PASS_PERCENT (70%) تُعدّ ناجحة', () => {
+    const failed = decideNextStep(buildPath(), [completed('l1'), quiz('l1', 65)])!;
+    expect(failed.action).toBe('retake_quiz');
+    expect(failed.consecutiveFailures).toBe(1);
+    expect(failed.reason).toContain(`${QUIZ_PASS_PERCENT}%`);
+
+    const passed = decideNextStep(buildPath(), [completed('l1'), quiz('l1', QUIZ_PASS_PERCENT)])!;
+    expect(passed.action).toBe('proceed');
+    expect(passed.lessonId).toBe('l2');
   });
 
   it('فشلان متتاليان ← مراجعة الدرس ثم إعادة الاختبار قبل المتابعة (مثال SPEC)', () => {

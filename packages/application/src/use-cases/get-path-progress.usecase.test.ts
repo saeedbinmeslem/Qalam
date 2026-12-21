@@ -66,7 +66,7 @@ describe('GetPathProgressUseCase (تقدم المسار)', () => {
     expect(progress.completedCount).toBe(1);
     expect(progress.percent).toBe(50);
     expect(progress.nextLesson?.id).toBe('b');
-    expect(reader.askedFor).toEqual([{ userId: 'u1', types: ['lesson_completed', 'plan_decision', 'attempt_submitted'] }]);
+    expect(reader.askedFor).toEqual([{ userId: 'u1', types: ['lesson_completed', 'lesson_watched', 'plan_decision', 'attempt_submitted'] }]);
   });
 
   it('يرفض مسارًا غير موجود', async () => {

@@ -4,15 +4,13 @@
  * والدروس التي كانت نتيجة اختبارها منخفضة. بلا منطق عمل.
  */
 import Link from 'next/link';
+import { QUIZ_PASS_PERCENT } from '@qalam/domain';
 import { getAuth } from '../../composition/auth';
 import { getContainer } from '../../composition/container';
 import { EmptyState, PageHeader, pageWidth } from '../../components/ui';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'المراجعة — قلم' };
-
-/** عتبة «نتيجة تستحق المراجعة» للعرض فقط؛ قرارات الوكيل الفعلية تأتي من قواعد Domain */
-const WEAK_PERCENT = 60;
 
 const actionLabels = {
   proceed: 'تقدّم',
@@ -58,7 +56,7 @@ export default async function ReviewPage() {
   const weak = dash.paths.flatMap(({ path, progress }) =>
     path.modules
       .flatMap((m) => m.lessons)
-      .filter((l) => (progress.quizPercentByLesson.get(l.id as string) ?? 100) < WEAK_PERCENT)
+      .filter((l) => (progress.quizPercentByLesson.get(l.id as string) ?? 100) < QUIZ_PASS_PERCENT)
       .map((l) => ({ path, lesson: l, percent: progress.quizPercentByLesson.get(l.id as string)! })),
   );
 
@@ -102,7 +100,7 @@ export default async function ReviewPage() {
 
         <section aria-labelledby="weak-title">
           <h2 id="weak-title" className="font-display text-headline text-on-surface">
-            دروس نتيجتها أقل من {WEAK_PERCENT}%
+            دروس نتيجتها أقل من {QUIZ_PASS_PERCENT}%
           </h2>
           {weak.length === 0 ? (
             <p className="mt-4 text-on-surface-variant">لا دروس بنتيجة منخفضة. أحسنت.</p>
@@ -116,7 +114,7 @@ export default async function ReviewPage() {
                     </Link>
                     <p className="text-sm text-on-surface-variant">{path.title}</p>
                   </div>
-                  <span className="chip">آخر نتيجة {percent}%</span>
+                  <span className="chip chip-warn">تحتاج مراجعة · آخر نتيجة {percent}%</span>
                 </li>
               ))}
             </ul>

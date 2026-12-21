@@ -25,11 +25,16 @@ export default async function DashboardPage() {
       <div className={`${pageWidth} py-20`}>
         <EmptyState
           title="سجّل الدخول لترى تقدمك"
-          body="تعلّمي يجمع تقدمك في كل المسارات واقتراحات الوكيل. الدخول برمز يصلك على بريدك، بلا كلمة مرور."
+          body="تعلّمي يجمع تقدمك في كل المسارات واقتراحات الوكيل. سجّل الدخول ببريدك وكلمة المرور ورمز التحقق."
           action={
-            <Link href="/login?next=/dashboard" className="btn-filled">
-              تسجيل الدخول
-            </Link>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link href="/login?next=/dashboard" className="btn-filled">
+                تسجيل الدخول
+              </Link>
+              <Link href="/signup?next=/dashboard" className="btn-outlined">
+                إنشاء حساب
+              </Link>
+            </div>
           }
         />
       </div>

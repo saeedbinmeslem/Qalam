@@ -8,6 +8,7 @@ import type { Concept } from '../entities/concept.js';
 import type { LearningPath } from '../entities/learning-path.js';
 import type { Lesson } from '../entities/lesson.js';
 import type { LearningEvent } from '../value-objects/learning-event.js';
+import { QUIZ_PASS_PERCENT } from './learning-agent-rules.js';
 import { calculatePathProgress, type PathProgress } from './path-progress.js';
 
 export interface AchievementStats {
@@ -37,7 +38,7 @@ export interface AchievementStats {
   quizAveragePercent: number | null;
   /** إجمالي عدد الاختبارات المنجزة */
   totalQuizzesTaken: number;
-  /** عدد الاختبارات المجتازة بنجاح (درجة 70% فأعلى) */
+  /** عدد الاختبارات المجتازة بنجاح (درجة QUIZ_PASS_PERCENT% فأعلى) */
   passedQuizzesCount: number;
 }
 
@@ -187,13 +188,6 @@ function toDateKey(date: Date): string {
   const m = String(date.getUTCMonth() + 1).padStart(2, '0');
   const d = String(date.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
-}
-
-/** حساب فارق الأيام بين تاريخين بصيغة YYYY-MM-DD */
-function dayDiff(a: string, b: string): number {
-  const da = new Date(a + 'T00:00:00Z').getTime();
-  const db = new Date(b + 'T00:00:00Z').getTime();
-  return Math.round((da - db) / (24 * 3600 * 1000));
 }
 
 /** أسماء الأيام بالعربية */
@@ -382,7 +376,7 @@ export function calculateStudentAchievements(input: CalculateAchievementsInput):
   allQuizAttempts.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
 
   const totalQuizzesTaken = allQuizAttempts.length;
-  const passedQuizzesCount = allQuizAttempts.filter((q) => q.score >= 70).length;
+  const passedQuizzesCount = allQuizAttempts.filter((q) => q.score >= QUIZ_PASS_PERCENT).length;
   const quizAveragePercent = totalQuizzesTaken === 0
     ? null
     : Math.round(allQuizAttempts.reduce((acc, q) => acc + q.score, 0) / totalQuizzesTaken);
@@ -403,7 +397,6 @@ export function calculateStudentAchievements(input: CalculateAchievementsInput):
 
   // نبني نقاط بيانات من تاريخ أول نشاط حتى تاريخ اليوم (أو آخر 14 يوماً على الأقل)
   const daysToTrack = 14;
-  let runningLessons = 0;
   let runningMinutes = 0;
 
   // خريطة الإكمال اليومي

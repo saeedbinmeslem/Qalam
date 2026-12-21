@@ -791,3 +791,94 @@ Qalam/
   - `npm run lint`: ⚠️ فشل `eslint .` بسبب نفس الأخطاء الثلاثة السابقة خارج نطاق PRD-04 في `packages/domain/src/services/student-achievements.ts` (`dayDiff` غير مستخدمة، و`runningLessons` بـ `let` وغير مستخدمة).
   - `npm test`: ✅ 60 ملفًا، 374 اختبارًا ناجحًا.
   - لم يُجرَّب التحقق اليدوي في المتصفح (`/admin` و`/plan` و`/library` و`/paths/[pathId]`).
+
+## الخطوة 33: تنفيذ PRD-05 — توحيد عتبة النجاح في الاختبارات القصيرة (`QUIZ_PASS_PERCENT`) (2026-12-21)
+- **التشخيص والتصدير:**
+  - `packages/domain/src/index.ts` يصدّر أصلًا `QUIZ_PASS_PERCENT` (`70`) عبر `export * from './services/learning-agent-rules.js';`، فلم يتطلب تعديلًا.
+  - فُحصت كل ملفات `apps/web/src/` و`packages/` بحثًا عن عتبات مكررة (`WEAK_PERCENT`, `PASS_PERCENT`, `60`, `70`)؛ الباقي بعد التعديل يخص الوقت (`< 60` ثانية/دقيقة) وحلقات الرادار ومستوى إتقان المفهوم العام (`50`/`80`) فقط.
+- **Domain:**
+  - `packages/domain/src/services/student-achievements.ts`: استيراد `QUIZ_PASS_PERCENT` من `./learning-agent-rules.js` واستبدال `q.score >= 70` (وتعليق `passedQuizzesCount`) به؛ كما أُزيلت الدالة غير المستخدمة `dayDiff` والمتغير غير المستخدم `runningLessons` حتى ينجح `npm run lint` كاملًا بلا أخطاء (كانت الأخطاء الثلاثة الوحيدة المتبقية في المستودع).
+- **Presentation (`apps/web`):**
+  - `apps/web/src/app/review/page.tsx`: حذف `WEAK_PERCENT = 60` واستيراد `QUIZ_PASS_PERCENT` من `@qalam/domain` واستخدامه في الشرط وعنوان القسم («دروس نتيجتها أقل من 70%») مع تحديث شارة النتيجة إلى `chip-warn` ونص «تحتاج مراجعة · آخر نتيجة {percent}%».
+  - `apps/web/src/app/paths/[pathId]/lessons/[lessonId]/quiz/page.tsx`: استيراد `QUIZ_PASS_PERCENT` من `@qalam/domain` واستبدال `result.percent >= 60` والرسائل بالنصوص الموحّدة (`100%` / `>= QUIZ_PASS_PERCENT` / `< QUIZ_PASS_PERCENT`).
+  - `apps/web/src/components/achievements/activity-timeline.tsx` و`apps/web/src/components/achievements/quiz-trend-chart.tsx`: استبدال الأرقام الثابتة `70` (تلوين النتيجة وخط النجاح المرجعي والنقاط والنافذة المنبثقة) بـ `QUIZ_PASS_PERCENT` من `@qalam/domain`.
+- **الاختبارات:**
+  - `packages/domain/src/services/learning-agent-rules.test.ts`: اختبار حدي يؤكد أن `65%` غير مجتازة (`retake_quiz`) و`QUIZ_PASS_PERCENT` (`70%`) ناجحة (`proceed`).
+  - `packages/domain/src/services/student-achievements.test.ts`: اختبار حدي يؤكد أن `65%` لا تُحتسب ضمن `passedQuizzesCount` بينما `QUIZ_PASS_PERCENT` (`70%`) تُحتسب.
+- **التحقق:**
+  - `git grep` على `WEAK_PERCENT|PASS_PERCENT|>= 60|< 60|>= 70|< 70|<= 60|<= 70|60%|70%|val === 70` في `apps/web/src` و`packages/`: ✅ لا توجد أي عتبة نجاح/ضعف مكرّرة.
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 60 ملفًا، 376 اختبارًا ناجحًا.
+  - لم يُجرَّب التحقق اليدوي في المتصفح لصفحتي `/review` و`/quiz` أو لوحة `/achievements`.
+
+## الخطوة 34: تنفيذ PRD-06 — ربط إكمال الدرس بالإتقان وعرض قرار الوكيل فورًا بعد الاختبار (2026-12-21)
+- **Domain:**
+  - `packages/domain/src/value-objects/learning-event.ts`: إضافة نوع الحدث `lesson_watched` (دون الحاجة لهجرة SQL لأن عمود `type` في `learning_events` من نوع `VARCHAR(50)` بلا قيد `CHECK`).
+  - `packages/domain/src/services/path-progress.ts`: إضافة `watchedLessonIds` للتمييز بين «شوهد فقط» و«أتقن/أُكمل»؛ لا يدخل `lesson_watched` في `completedCount` ولا `percent` ولا يغيّر `nextLesson`، وتُزال منه الدروس بمجرد إكمالها أو تخطيها، مع إبقاء أحداث `lesson_completed` القديمة كما هي.
+- **Application:**
+  - `packages/application/src/use-cases/learner-quiz.usecases.ts`:
+    - `SubmitQuizUseCase`: تمرير `EventReaderPort` رابعًا؛ عند اجتياز الاختبار (`result.percent >= QUIZ_PASS_PERCENT`) يُسجَّل `lesson_completed` تلقائيًا مرة واحدة دون تكرار مع `source: 'quiz_pass'`، وعند الرسوب لا يُسجَّل إكمال.
+    - جديد `CompleteLessonUseCase`: يسمح بالإكمال اليدوي فقط إذا لم يوجد اختبار معتمد أو اجتاز المتعلم آخر محاولة أو كان الدرس مكتملًا سابقًا (توافق مع الأحداث القديمة)، ويمنع تكرار `lesson_completed`.
+  - `packages/application/src/use-cases/get-path-progress.usecase.ts`: تضمين `'lesson_watched'` في قائمة الأحداث المقروءة.
+- **Presentation (`apps/web`):**
+  - `apps/web/src/composition/container.ts`: تمرير `events` إلى `SubmitQuizUseCase` وتسجيل `completeLesson: CompleteLessonUseCase` في `Container`.
+  - `apps/web/src/app/paths/[pathId]/lessons/[lessonId]/actions.ts`: ربط `completeLessonAction` بـ `CompleteLessonUseCase` (ويُعيد توجيه الطلب المباشر إلى `?quizRequired=1#quiz-section` إن لم يُجتَز الاختبار)، وإضافة `watchLessonAction` لتسجيل `lesson_watched` فقط.
+  - `apps/web/src/app/paths/[pathId]/lessons/[lessonId]/page.tsx`: إضافة `id="quiz-section"` لقسم الاختبار وتوضيح درجة الاجتياز؛ للدرس باختبار معتمد:
+    - بعد الاجتياز: شارة «أتقنتَ الدرس ✓» ورابط مباشر للتالي/المسار.
+    - قبل الاجتياز (غير مكتمل سابقًا): زر أساسي «اختبر فهمك لإتمام الدرس» (يقفز لقسم الاختبار) ورابط ثانوي هادئ «تخطّ الآن (تابِع المشاهدة فقط)» يسجّل `lesson_watched`، مع شارات «شوهد فقط»/آخر نتيجة عند وجودها.
+    - عند وجود إكمال قديم بلا اجتياز حالي: حفظ الإكمال السابق مع إبقاء زر الاختبار متاحًا ورابط ثانوي للتالي.
+    - الدرس بلا اختبار معتمد يحتفظ بزر «أكملت الدرس» كما هو.
+  - `apps/web/src/app/paths/[pathId]/lessons/[lessonId]/quiz/page.tsx`: تشغيل `learningAgent.run()` (بصمت عند تطابق `evidenceKey` بلا تسجيل مكرّر أو استدعاء نموذج) بعد التأكد من `result.total > 0`، وعرض شارة «أتقنتَ الدرس ✓» عند الاجتياز وبطاقة **«خطوتك التالية (قرار وكيل قلم)»** (`reason` + `explanation` + زر الإجراء المباشر لكل الحالات الخمس: `proceed` / `retake_quiz` / `review_lesson` / `alternative_lesson` / `spaced_review`)، وحالة «اكتمل المسار» عند عودة `null` بعد اجتياز آخر درس.
+- **الاختبارات:**
+  - `packages/domain/src/services/path-progress.test.ts`: اختبار `lesson_watched` (لا يؤثر في الإكمال/النسبة/التالي ويُزال عند الإكمال أو التخطي).
+  - `packages/application/src/use-cases/get-path-progress.usecase.test.ts`: تحديث أنواع الأحداث المطلوبة لتشمل `lesson_watched`.
+  - `packages/application/src/use-cases/admin/admin-quiz.usecases.test.ts`: تحديث `SubmitQuizUseCase` وإضافة اختبار شامل للإكمال التلقائي مرة واحدة مع `source: 'quiz_pass'` وحجب `CompleteLessonUseCase` قبل الاجتياز وحفظ الإكمال القديم.
+  - `packages/application/src/agent/learning-agent.test.ts`: اختبار أن الاجتياز مع الإكمال التلقائي يقود إلى `proceed` نحو الدرس التالي ببصمة `evidenceKey` مستقرة بلا تسجيل مكرّر.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 60 ملفًا، 379 اختبارًا ناجحًا.
+  - لم يُجرَّب الفحص اليدوي في المتصفح ولا `next build`.
+
+## الخطوة 35: تنفيذ PRD-07 — حفظ محاولات الاختبار في الخادم بدل تمرير الإجابات في الرابط (2026-12-21)
+- **دون أي هجرة SQL جديدة** (استخدام عمود `payload` من نوع `JSONB` في جدول `learning_events` المحمي بـ RLS).
+- **Application (`packages/application`):**
+  - `packages/application/src/use-cases/learner-quiz.usecases.ts`:
+    - دوال مساعدة مشتركة: `parseSavedAnswers`، `parseSavedQuestionIds`، `sanitizeSubmittedAnswers`، `orderQuestionsBySavedIds`.
+    - `SubmitQuizUseCase`: حقن `IdGeneratorPort` لتوليد `attemptId` ببادئة `att`، وحفظ `attemptId` و`questionIds` و`answers` (المنقّاة للأسئلة المعروضة فقط) و`wrongQuestionIds` داخل `payload` الحدث `attempt_submitted`، وتضمين `attemptId` في `lesson_completed` التلقائي، وإرجاع `{ attemptId, result }`.
+    - استبدال `GetQuizResultUseCase` (المعتمد على الرابط) بـ `GetQuizAttemptResultUseCase` الذي يتحقق من `userId` و`lessonId` و`attemptId` ويعيد التصحيح وفق `questionIds` و`answers` المحفوظة في الخادم (يعيد `null` لأي محاولة غير موجودة أو تعود لمستخدم/درس آخر).
+    - جديد `ListLessonQuizAttemptsUseCase`: يعيد سجل المحاولات المحفوظة للدرس (الأحدث أولًا) مع التاريخ والدرجة والنسبة.
+  - `packages/application/src/use-cases/diagnostic.usecases.ts`:
+    - `SubmitDiagnosticUseCase`: حقن `IdGeneratorPort` لتوليد `attemptId` ببادئة `diag` وحفظ `attemptId` و`questionIds` و`answers` و`wrongQuestionIds` داخل `payload` الحدث `diagnostic_completed`، وتضمين `attemptId` في أحداث `plan_decision` (`skip_lesson`).
+    - استبدال `GetDiagnosticResultUseCase` بـ `GetDiagnosticAttemptResultUseCase` الذي يتحقق من `userId` و`pathId` و`attemptId` ويعيد التصحيح ضد الأسئلة المعتمدة المحفوظة في `questionIds` (يعيد `null` عند عدم التطابق أو الغياب).
+- **Presentation (`apps/web`):**
+  - `apps/web/src/composition/container.ts`: تمرير `randomIdGenerator` و`events`، واستبدال خصائص الحاوية بـ `getQuizAttemptResult` و`listLessonQuizAttempts` و`getDiagnosticAttemptResult`.
+  - `apps/web/src/app/paths/[pathId]/lessons/[lessonId]/actions.ts`: توجيه `submitQuizAction` إلى `?attempt=${attemptId}` بدل `?a=...`.
+  - `apps/web/src/app/paths/[pathId]/lessons/[lessonId]/quiz/page.tsx`: قراءة النتيجة من `attempt` (حذف `parseAnswers`)، وعرض رسالة واضحة عند غياب المحاولة أو عدم صلاحية عرضها بلا كشف إجابات، وعرض تاريخ المحاولة وقسم **«محاولاتك السابقة (N)»** مع مقارنة التحسّن/التراجع عن المحاولة السابقة ورابط تفاصيل كل محاولة، مع الإبقاء الكامل على بطاقة قرار وكيل قلم (PRD-06) ورسائل `QUIZ_PASS_PERCENT` (PRD-05).
+  - `apps/web/src/app/paths/[pathId]/diagnostic/actions.ts`: توجيه `submitDiagnosticAction` إلى `?attempt=${attemptId}` بدل `?a=...`.
+  - `apps/web/src/app/paths/[pathId]/diagnostic/page.tsx`: قراءة النتيجة من `attempt` (حذف `parseAnswers`) وعرض رسالة واضحة عند غياب المحاولة أو عدم صلاحية عرضها بلا كشف أي معلومات.
+- **الاختبارات:**
+  - `packages/application/src/use-cases/admin/admin-quiz.usecases.test.ts`: تحديث اختبارات `SubmitQuizUseCase` والتحقق من `attemptId`/`questionIds`/`answers`/`wrongQuestionIds` ومنع تسريب النتائج بين المستخدمين أو الدروس أو المعرّفات العشوائية وترتيب `ListLessonQuizAttemptsUseCase`.
+  - `packages/application/src/use-cases/diagnostic.usecases.test.ts`: التحقق من حفظ `attemptId`/`questionIds`/`answers`/`wrongQuestionIds` وحصر `GetDiagnosticAttemptResultUseCase` بصاحب المحاولة والمسار الصحيح وعدم تسجيل أحداث جديدة عند العرض.
+- **التحقق:**
+  - `git grep -n -E "parseAnswers|\?a=" -- apps/web/src packages/`: ✅ لا نتائج متبقية.
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 60 ملفًا، 379 اختبارًا ناجحًا.
+  - لم يُجرَ `next build` ولا الفحص اليدوي في المتصفح (حل اختبار مرتين والتحقق من سجل المحاولات وتغيير `attempt` لمعرّف عشوائي).
+
+## الخطوة 36: تنفيذ PRD-11 — تحديث نص تسجيل الدخول القديم ومراجعة نصوص المصادقة (2026-12-21)
+- **Presentation (`apps/web`):**
+  - `apps/web/src/app/dashboard/page.tsx`: تحديث وصف `EmptyState` للزائر ليطابق التدفق الحقيقي («سجّل الدخول ببريدك وكلمة المرور ورمز التحقق.» بدل «بلا كلمة مرور»)، وإضافة رابط ثانوي لـ `/signup?next=/dashboard` بجانب زر تسجيل الدخول.
+  - `apps/web/src/app/about/page.tsx`: تحديث قسم «الخصوصية» من «الدخول برمز مؤقت يصل بريدك، ولا نخزّن كلمة مرور.» إلى «الدخول ببريدك الإلكتروني وكلمة المرور، ثم رمز تحقق من 6 أرقام يصل إلى بريدك.».
+  - أُبقيت رسالة وضع التطوير في `apps/web/src/app/login/page.tsx` كما هي لأنها تصف `auth.mode === 'dev'` بدقة.
+- **التحقق:**
+  - `git grep -n -E "بلا كلمة مرور|بدون كلمة مرور|برمز فقط|رمز فقط|ولا نخزّن كلمة مرور" -- apps/web/src`: ✅ 0 نتائج.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 60 ملفًا، 379 اختبارًا ناجحًا.
+  - لم يُجرَ فحص يدوي في المتصفح ولا `next build`.

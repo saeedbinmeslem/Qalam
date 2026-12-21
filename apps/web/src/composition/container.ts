@@ -10,7 +10,7 @@ import {
   GetLearnerDashboardUseCase,
   GetStudentAchievementsUseCase,
   SearchLessonLibraryUseCase,
-  GetDiagnosticResultUseCase,
+  GetDiagnosticAttemptResultUseCase,
   GetDiagnosticUseCase,
   SubmitDiagnosticUseCase,
   type ConceptRepositoryPort,
@@ -26,9 +26,11 @@ import {
   RevisePersonalPlanUseCase,
   EditPersonalPlanUseCase,
   ChangePlanPathUseCase,
+  CompleteLessonUseCase,
   GetLessonUseCase,
   GetPathProgressUseCase,
-  GetQuizResultUseCase,
+  GetQuizAttemptResultUseCase,
+  ListLessonQuizAttemptsUseCase,
   LearningAgent,
   ListLearningPathsUseCase,
   RecordLearningEventUseCase,
@@ -52,6 +54,7 @@ import {
   SupabaseEventRecorder,
   SupabasePathRepository,
   createInitialSeedPath,
+  randomIdGenerator,
   systemClock,
   type SupabaseDataClient,
   type SupabaseInsertClient,
@@ -76,11 +79,13 @@ export interface Container {
   editPersonalPlan: EditPersonalPlanUseCase;
   changePlanPath: ChangePlanPathUseCase;
   getDiagnostic: GetDiagnosticUseCase;
-  getDiagnosticResult: GetDiagnosticResultUseCase;
+  getDiagnosticAttemptResult: GetDiagnosticAttemptResultUseCase;
   submitDiagnostic: SubmitDiagnosticUseCase;
   getLessonQuiz: GetLessonQuizUseCase;
-  getQuizResult: GetQuizResultUseCase;
+  getQuizAttemptResult: GetQuizAttemptResultUseCase;
+  listLessonQuizAttempts: ListLessonQuizAttemptsUseCase;
   submitQuiz: SubmitQuizUseCase;
+  completeLesson: CompleteLessonUseCase;
   getPathProgress: GetPathProgressUseCase;
   getLearningPath: GetLearningPathUseCase;
   getLesson: GetLessonUseCase;
@@ -127,11 +132,13 @@ function assemble(
     editPersonalPlan: new EditPersonalPlanUseCase(planDeps),
     changePlanPath: new ChangePlanPathUseCase(planDeps),
     getDiagnostic: new GetDiagnosticUseCase(diagnosticDeps),
-    getDiagnosticResult: new GetDiagnosticResultUseCase(diagnosticDeps),
-    submitDiagnostic: new SubmitDiagnosticUseCase(diagnosticDeps, events, systemClock),
+    getDiagnosticAttemptResult: new GetDiagnosticAttemptResultUseCase(diagnosticDeps, events),
+    submitDiagnostic: new SubmitDiagnosticUseCase(diagnosticDeps, events, systemClock, randomIdGenerator),
     getLessonQuiz: new GetLessonQuizUseCase(questions),
-    getQuizResult: new GetQuizResultUseCase(questions),
-    submitQuiz: new SubmitQuizUseCase(questions, events, systemClock),
+    getQuizAttemptResult: new GetQuizAttemptResultUseCase(questions, events),
+    listLessonQuizAttempts: new ListLessonQuizAttemptsUseCase(events),
+    submitQuiz: new SubmitQuizUseCase(questions, events, systemClock, events, randomIdGenerator),
+    completeLesson: new CompleteLessonUseCase(questions, events, events, systemClock),
     getPathProgress: new GetPathProgressUseCase(publishedPaths, events),
     getLearningPath: new GetLearningPathUseCase(publishedPaths, concepts, { onlyPublished: true }),
     getLesson: new GetLessonUseCase(publishedPaths, { onlyPublished: true }),

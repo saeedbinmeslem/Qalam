@@ -11,6 +11,8 @@ import type { LearningEvent } from '../value-objects/learning-event.js';
 export interface PathProgress {
   /** معرّفات الدروس المكتملة (من هذا المسار فقط) */
   completedLessonIds: ReadonlySet<string>;
+  /** دروس شوهدت فقط (تخطّى المتعلم اختبارها مؤقتًا)؛ لا تُحتسب «مكتملة» ولا تدخل في نسبة التقدم */
+  watchedLessonIds: ReadonlySet<string>;
   /** دروس تخطّاها الاختبار التشخيصي (قرار خطة مسجَّل بسببه)؛ لا تُحتسب «مكتملة» لئلا تتضخم أرقام الأثر */
   skippedLessonIds: ReadonlySet<string>;
   /** آخر نسبة في اختبار كل درس (0..100) من المحاولات المسجَّلة */
@@ -30,6 +32,7 @@ export function calculatePathProgress(path: LearningPath, events: readonly Learn
 
   // أي إكمال لدرس من المسار يُحتسب مرة واحدة مهما تكرّر الحدث
   const completed = new Set<string>();
+  const watched = new Set<string>();
   const skipped = new Set<string>();
   const quizPercent = new Map<string, number>();
   for (const event of events) {
@@ -38,15 +41,21 @@ export function calculatePathProgress(path: LearningPath, events: readonly Learn
     if (event.type === 'attempt_submitted' && event.payload['kind'] === 'quiz' && typeof event.payload['percent'] === 'number') {
       quizPercent.set(lessonId, event.payload['percent']);
     } else if (event.type === 'lesson_completed') completed.add(lessonId);
+    else if (event.type === 'lesson_watched') watched.add(lessonId);
     else if (event.type === 'plan_decision' && event.payload['decision'] === 'skip_lesson') skipped.add(lessonId);
   }
   // الإكمال الفعلي أقوى من التخطي: درس أُكمل لا يُعدّ متخطى
-  for (const id of completed) skipped.delete(id);
+  for (const id of completed) {
+    skipped.delete(id);
+    watched.delete(id);
+  }
+  for (const id of skipped) watched.delete(id);
 
   const totalCount = lessons.length;
   const done = completed.size + skipped.size;
   return {
     completedLessonIds: completed,
+    watchedLessonIds: watched,
     skippedLessonIds: skipped,
     quizPercentByLesson: quizPercent,
     completedCount: completed.size,

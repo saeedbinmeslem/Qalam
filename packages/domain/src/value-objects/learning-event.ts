@@ -6,6 +6,8 @@
 
 export const LEARNING_EVENT_TYPES = [
   'lesson_opened',
+  /** تخطّي اختبار الدرس مؤقتًا لمتابعة المشاهدة فقط — لا يُحتسب ضمن الإكمال */
+  'lesson_watched',
   'lesson_completed',
   'attempt_submitted',
   'diagnostic_completed',

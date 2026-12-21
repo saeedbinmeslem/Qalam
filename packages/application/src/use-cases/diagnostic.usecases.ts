@@ -1,7 +1,7 @@
 /**
  * @file diagnostic.usecases.ts
- * @description الاختبار التشخيصي للمتعلم: أسئلة معتمدة فقط (بلا الإجابات)، تصحيح في الخادم، ثم قرارات تخطٍّ
- * تُسجَّل كـ `plan_decision` بسببها (شفافية: «لماذا اقترحت هذا؟») مع حدث `diagnostic_completed`.
+ * @description الاختبار التشخيصي للمتعلم: أسئلة معتمدة فقط (بلا الإجابات)، تصحيح في الخادم، حفظ
+ * المحاولة بمعرّف `attemptId` داخل حدث `diagnostic_completed` مع قرارات التخطي بأسبابها.
  */
 
 import {
@@ -10,13 +10,22 @@ import {
   gradeQuiz,
   planDiagnosticSkips,
   selectDiagnosticQuestions,
+  type QuizQuestion,
   type QuizResult,
 } from '@qalam/domain';
 import type { ConceptRepositoryPort } from '../ports/concept-repository.port.js';
+import type { EventReaderPort } from '../ports/event-reader.port.js';
 import type { ClockPort, EventRecorderPort } from '../ports/event-recorder.port.js';
+import type { IdGeneratorPort } from '../ports/id-generator.port.js';
 import type { PathRepositoryPort } from '../ports/path-repository.port.js';
 import type { QuestionRepositoryPort } from '../ports/question-repository.port.js';
-import type { QuizQuestionView } from './learner-quiz.usecases.js';
+import {
+  orderQuestionsBySavedIds,
+  parseSavedAnswers,
+  parseSavedQuestionIds,
+  sanitizeSubmittedAnswers,
+  type QuizQuestionView,
+} from './learner-quiz.usecases.js';
 
 export interface DiagnosticDeps {
   paths: PathRepositoryPort;
@@ -29,20 +38,40 @@ export interface DiagnosticOutcome {
   skippedLessons: Array<{ lessonId: string; title: string; reason: string }>;
 }
 
+export interface DiagnosticAttemptOutcome extends DiagnosticOutcome {
+  attemptId: string;
+  occurredAt: Date;
+}
+
 async function prepare(deps: DiagnosticDeps, pathId: string) {
   const path = await deps.paths.findById(createPathId(pathId));
   if (!path) throw new Error('المسار غير موجود');
   const lessons = path.modules.flatMap((m) => m.lessons);
-  const approved = (await Promise.all(lessons.map((l) => deps.questions.findByLesson(l.id)))).flat();
-  return { path, questions: selectDiagnosticQuestions(path, approved) };
+  const approved = (await Promise.all(lessons.map((l) => deps.questions.findByLesson(l.id)))).flat().filter((q) => q.isApproved);
+  return { path, approved, questions: selectDiagnosticQuestions(path, approved) };
 }
 
-async function evaluate(deps: DiagnosticDeps, pathId: string, answers: Record<string, number>) {
-  const { path, questions } = await prepare(deps, pathId);
-  if (questions.length === 0) throw new Error('لا يوجد اختبار تشخيصي لهذا المسار بعد');
-  const result = gradeQuiz(questions, new Map(Object.entries(answers)));
+async function evaluate(
+  deps: DiagnosticDeps,
+  pathId: string,
+  answers: Record<string, number>,
+  savedQuestionIds: readonly string[] = [],
+) {
+  const { path, approved, questions } = await prepare(deps, pathId);
+  const source: QuizQuestion[] = savedQuestionIds.length > 0 ? orderQuestionsBySavedIds(approved, savedQuestionIds) : questions;
+  if (source.length === 0) throw new Error('لا يوجد اختبار تشخيصي لهذا المسار بعد');
+  const cleanAnswers = sanitizeSubmittedAnswers(
+    answers,
+    source.map((q) => q.id as string),
+  );
+  const result = gradeQuiz(source, new Map(Object.entries(cleanAnswers)));
   const names = new Map((await deps.concepts.findAll()).map((c) => [c.id as string, c.name]));
-  return { result, plan: planDiagnosticSkips(path, questions, result, names) };
+  return {
+    questions: source,
+    answers: cleanAnswers,
+    result,
+    plan: planDiagnosticSkips(path, source, result, names),
+  };
 }
 
 const toOutcome = (result: QuizResult, plan: ReturnType<typeof planDiagnosticSkips>): DiagnosticOutcome => ({
@@ -50,7 +79,7 @@ const toOutcome = (result: QuizResult, plan: ReturnType<typeof planDiagnosticSki
   skippedLessons: plan.skips.map((s) => ({ lessonId: s.lesson.id, title: s.lesson.title, reason: s.reason })),
 });
 
-/** أسئلة التشخيصي (null عند غياب أسئلة معتمدة كافية، فلا يُعرض الزر) */
+/** أسئلة التشخيصي (مصفوفة فارغة عند غياب أسئلة معتمدة كافية، فلا يُعرض الزر) */
 export class GetDiagnosticUseCase {
   constructor(private readonly deps: DiagnosticDeps) {}
 
@@ -60,13 +89,38 @@ export class GetDiagnosticUseCase {
   }
 }
 
-/** تصحيح بلا تسجيل (لصفحة النتيجة) */
-export class GetDiagnosticResultUseCase {
-  constructor(private readonly deps: DiagnosticDeps) {}
+/** جلب نتيجة محاولة تشخيصية محفوظة للمتعلم نفسه وللمسار نفسه */
+export class GetDiagnosticAttemptResultUseCase {
+  constructor(
+    private readonly deps: DiagnosticDeps,
+    private readonly events: EventReaderPort,
+  ) {}
 
-  async execute(request: { pathId: string; answers: Record<string, number> }): Promise<DiagnosticOutcome> {
-    const { result, plan } = await evaluate(this.deps, request.pathId, request.answers);
-    return toOutcome(result, plan);
+  async execute(request: {
+    userId: string;
+    pathId: string;
+    attemptId: string;
+  }): Promise<DiagnosticAttemptOutcome | null> {
+    if (!request.attemptId) return null;
+    const events = await this.events.listByUser(request.userId, ['diagnostic_completed']);
+    const match = events.find(
+      (e) =>
+        e.userId === request.userId &&
+        e.payload['pathId'] === request.pathId &&
+        e.payload['attemptId'] === request.attemptId,
+    );
+    if (!match) return null;
+
+    const savedAnswers = parseSavedAnswers(match.payload['answers']);
+    if (!savedAnswers) return null;
+
+    const savedIds = parseSavedQuestionIds(match.payload['questionIds']);
+    try {
+      const { result, plan } = await evaluate(this.deps, request.pathId, savedAnswers, savedIds);
+      return { attemptId: request.attemptId, occurredAt: match.occurredAt, ...toOutcome(result, plan) };
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -75,22 +129,30 @@ export class SubmitDiagnosticUseCase {
     private readonly deps: DiagnosticDeps,
     private readonly recorder: EventRecorderPort,
     private readonly clock: ClockPort,
+    private readonly ids: IdGeneratorPort,
   ) {}
 
   async execute(request: {
     userId: string;
     pathId: string;
     answers: Record<string, number>;
-  }): Promise<DiagnosticOutcome> {
-    const { result, plan } = await evaluate(this.deps, request.pathId, request.answers);
+  }): Promise<DiagnosticAttemptOutcome> {
+    const { questions, answers, result, plan } = await evaluate(this.deps, request.pathId, request.answers);
     const at = this.clock.now();
+    const attemptId = this.ids.next('diag');
+    const questionIds = questions.map((q) => q.id as string);
+    const wrongQuestionIds = result.results.filter((r) => !r.isCorrect).map((r) => r.questionId);
 
     await this.recorder.record(
       new LearningEvent({
         userId: request.userId,
         type: 'diagnostic_completed',
         payload: {
+          attemptId,
           pathId: request.pathId,
+          questionIds,
+          answers,
+          wrongQuestionIds,
           correct: result.correct,
           total: result.total,
           percent: result.percent,
@@ -105,11 +167,11 @@ export class SubmitDiagnosticUseCase {
         new LearningEvent({
           userId: request.userId,
           type: 'plan_decision',
-          payload: { decision: 'skip_lesson', pathId: request.pathId, lessonId: skip.lesson.id, reason: skip.reason },
+          payload: { decision: 'skip_lesson', pathId: request.pathId, lessonId: skip.lesson.id, reason: skip.reason, attemptId },
           occurredAt: at,
         }),
       );
     }
-    return toOutcome(result, plan);
+    return { attemptId, occurredAt: at, ...toOutcome(result, plan) };
   }
 }
