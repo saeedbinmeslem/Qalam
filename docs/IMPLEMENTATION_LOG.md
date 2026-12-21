@@ -882,3 +882,63 @@ Qalam/
   - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
   - `npm test`: ✅ 60 ملفًا، 379 اختبارًا ناجحًا.
   - لم يُجرَ فحص يدوي في المتصفح ولا `next build`.
+
+## الخطوة 37: تنفيذ PRD-09 — إعادة تصميم صفحة الدرس إلى مساحة عمل منقسمة (Workspace) (2026-12-21)
+- **Presentation (`apps/web`):**
+  - جديد [`apps/web/src/components/lesson-workspace-tabs.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/lesson-workspace-tabs.tsx):
+    - مكوّن عميل صغير `LessonWorkspaceTabs` يدير التبويب النشط فقط (`الملخص` / `اسأل قلم` / `اختبر فهمك`) ويستقبل لوحات Server Components الجاهزة (`summaryPanel`, `askPanel`, `quizPanel`) بلا أي منطق عمل.
+    - يحفظ التبويب في معامل الرابط `?tab=summary|ask|quiz` عبر `window.history.replaceState(window.history.state, '', ...)` دون إعادة تحميل أو تكرار حدث `lesson_opened`.
+    - يفتح تبويب «الملخص» تلقائيًا عند وجود `summaryError` (ويُظهر نقطة مؤشر خطأ مع `aria-label`)، ويفتح «اختبر فهمك» عند `quizRequired=1` أو عند الوصول عبر `#quiz-section` (ومع الحفاظ على شارة عدد الأسئلة / شارة الاجتياز `✓`).
+    - يُبقي اللوحات غير النشطة مثبّتة بسمة `hidden` حتى لا يضيع سؤال/إجابة «اسأل قلم» أو إجابات الاختبار المحددة أو مؤشر التلخيص أثناء التبديل بين التبويبات.
+    - دعم كامل لـ WAI-ARIA (`role="tablist"`, `role="tab"`, `aria-selected`, `aria-controls`, roving `tabIndex`, `role="tabpanel"`, `aria-labelledby`) ودعم لوحة المفاتيح بالاتجاه RTL عبر الدالة المصدَّرة `getNextTabIndex` (`ArrowLeft` للتالي، `ArrowRight` للسابق، `Home`، `End`).
+    - مكوّن مساعد `OpenWorkspaceTabLink` لفتح تبويب «اختبر فهمك» والانتقال إلى `#quiz-section` تدريجيًا من أزرار العمود الرئيسي دون إعادة استدعاء الخادم (مع احترام `prefers-reduced-motion`).
+  - [`apps/web/src/components/ask-qalam.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/ask-qalam.tsx): إضافة خاصية اختيارية `embedded?: boolean` (افتراضيًا `false`) لإزالة الهامش العلوي `mt-10` والعرض المقيّد عند عرض المكوّن داخل تبويب «اسأل قلم».
+  - [`apps/web/src/app/paths/[pathId]/lessons/[lessonId]/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/%5BpathId%5D/lessons/%5BlessonId%5D/page.tsx):
+    - توسيع الحاوية إلى `max-w-7xl` وتنظيمها في شبكة متجاوبة `lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]` (60% يمين في RTL للمشغّل و40% يسار للأدوات التفاعلية).
+    - العمود الرئيسي مثبّت (`lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-1`) يضم `LessonPlayer` (مع بقاء اسم القناة ورابط المصدر ظاهرين دائمًا أسفل المشغّل التزامًا بـ `CLAUDE.md`) وتحته شريط معلومات مضغوط يعرض: المدة، تقدم المسار، حالة الدرس، «ما ستخرج به»، إجراءات الإكمال/الاختبار الكاملة (PRD-06)، وروابط السابق/التالي.
+    - العمود الجانبي يمرّر ثلاث لوحات مهيّأة على الخادم: «الملخص» (`summaryError` + الملخص الموجز + `studyGuide` المنسّق عبر `parseStudyGuide` مع رابط صفحة PDF أو نموذج «لخّص لي الدرس» أو حالة صادقة)، «اسأل قلم» (`AskQalam embedded` عند توفر مادة نصية وإلا رسالة صادقة)، «اختبر فهمك» (نموذج الاختبار مع عدد الأسئلة ونسبة الاجتياز وحالة الاجتياز/الرسوب وتنبيه `quizRequired` وإلا رسالة صادقة).
+    - دالة `resolveInitialTab` تضمن أولوية `summaryError` ← `summary` ثم `quizRequired` ← `quiz` ثم `tab` الصالح وإلا `summary`.
+  - [`apps/web/src/app/paths/[pathId]/lessons/[lessonId]/loading.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/%5BpathId%5D/lessons/%5BlessonId%5D/loading.tsx): تحديث الهيكل الهيكلي (skeleton) ليطابق تخطيط العمودين `60/40` ويحترم `prefers-reduced-motion` (`motion-reduce:animate-none`).
+- **الاختبارات:**
+  - جديد [`apps/web/src/components/lesson-workspace-tabs.test.ts`](file:///d:/my-projects/Qalam/apps/web/src/components/lesson-workspace-tabs.test.ts) (5 اختبارات): التنقل بلوحة المفاتيح RTL/LTR (`ArrowLeft`, `ArrowRight`, `Home`, `End`)، خصائص ARIA وبقاء اللوحات غير النشطة بسمة `hidden`، شارة الاجتياز ومؤشر `summaryError`، والرابط التدريجي `OpenWorkspaceTabLink`.
+- **البحث عن مهارات (`CLAUDE.md`):**
+  - استُعلم بـ `npx --yes skills find "react accessibility tabs"`؛ النتيجة الأبرز `affaan-m/ecc@frontend-a11y` (10.1K تثبيت)، ولم يُثبّت أي شيء بانتظار موافقة المالك.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 61 ملفًا، 384 اختبارًا ناجحًا.
+  - فحص بصري في Chrome بلا واجهة (headless) بـ CSS مُجمَّع فعليًا من `globals.css` (Tailwind 4): ✅ سطح مكتب `1440×900` (فاتح: الملخص واسأل قلم؛ داكن: الاختبار) وجوال `390×844` عبر إطار حقيقي (فاتح وداكن) — بلا تمرير أفقي ولا تداخل، والتبويبات الثلاثة في صف واحد مع تباين واضح في الوضعين وبقاء اسم القناة ورابط المصدر أسفل المشغّل.
+  - `npm run build -w @qalam/web` (`next build`): ⚠️ أُلغي بعد تعليقه ~3 دقائق في إعادة محاولة جلب خطوط Google Fonts (`socket hang up`).
+  - لم يُجرَّب تفاعليًا داخل جلسة مصادقة حية مع Supabase (اختبار تسليم الاختبار الحي والتلخيص و«اسأل قلم» والتنقل بلوحة المفاتيح فعليًا على درس منشور حقيقي).
+
+## الخطوة 38: تنفيذ PRD-10 — تحسين الاختبار التشخيصي (خطوة بخطوة + «لا أعرف» + الوقت الموفَّر) (2026-12-21)
+- **Domain (`packages/domain`):**
+  - [`packages/domain/src/services/diagnostic.ts`](file:///d:/my-projects/Qalam/packages/domain/src/services/diagnostic.ts): إضافة `savedMinutes: number` إلى `DiagnosticPlan` وحسابه في `planDiagnosticSkips` كمجموع المدد التقديرية للدروس المتخطاة عبر `estimateLessonMinutes(s.lesson.segment.durationSeconds)` توحيدًا مع `study-plan.ts`.
+  - تطبيع نهايات الأسطر (CRLF) في `diagnostic.ts` و`diagnostic.test.ts`.
+- **Application (`packages/application`):**
+  - [`packages/application/src/use-cases/diagnostic.usecases.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/diagnostic.usecases.ts): إضافة `savedMinutes: number` إلى `DiagnosticOutcome` وتمرير `plan.savedMinutes` عبر `toOutcome` (يعمل في كل من `SubmitDiagnosticUseCase` و`GetDiagnosticAttemptResultUseCase`)، مع التحقق من تجاهل القيم الفارغة أو غير الرقمية أو السالبة أو الكسرية في `sanitizeSubmittedAnswers` و`gradeQuiz`.
+- **Presentation (`apps/web`):**
+  - جديد [`apps/web/src/components/diagnostic-runner.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/diagnostic-runner.tsx): مكوّن عميل يعرض سؤالًا واحدًا فقط في كل شاشة مع:
+    - شريط تقدم واضح (`السؤال X من Y` + النسبة المئوية + عدد الأسئلة المُجابة والمتخطاة) وشريط أرقام للقفز لأي سؤال ومراجعة/تعديل الإجابات قبل التسليم.
+    - بطاقات خيارات كبيرة سهلة اللمس على الجوال (`min-h-[3.5rem]`) باستخدام أزرار راديو أصلية (`name="choice_<id>"`) لدعم لوحة المفاتيح والوضعين الفاتح والداكن.
+    - زر صريح **«لا أعرف — تخطَّ هذا السؤال»** يمسح أي اختيار سابق للسؤال ويضيفه لحالة التخطي وينتقل للسؤال التالي (وفي السؤال الأخير يمسح الإجابة ويُظهر إشعارًا وينقل التركيز لزر **«تسليم الاختبار»** دون تسليم تلقائي).
+    - أزرار **السابق** / **التالي**، وفي السؤال الأخير ملخص قبل التسليم وزر **«تسليم الاختبار»** (معطّل أثناء الإرسال عبر `useFormStatus`)، ومنع التسليم المبكر عند ضغط `Enter` قبل السؤال الأخير.
+    - حفظ الإجابات في `useState` وتوليد حقول `<input type="hidden" name="q_..." value="..." />` عند خطوة التسليم فقط وللأسئلة المُجابة الصالحة وحدها.
+  - [`apps/web/src/components/format.ts`](file:///d:/my-projects/Qalam/apps/web/src/components/format.ts): إضافة `formatApproxMinutes` (صيغة مجرورة عربية سليمة للدقائق والساعات لما بعد «نحو») و`skippedLessonsSummary` (صيغة مجرورة عربية لما بعد «بتخطي»).
+  - [`apps/web/src/app/paths/[pathId]/diagnostic/actions.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/%5BpathId%5D/diagnostic/actions.ts): تشديد تحليل حقول `q_*` في `FormData` بحيث تُقبل فقط السلاسل الرقمية الصحيحة غير السالبة (`/^\d+$/`) لتجنب تحوّل السلسلة الفارغة `""` إلى `0` عبر `Number("")`.
+  - [`apps/web/src/app/paths/[pathId]/diagnostic/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/%5BpathId%5D/diagnostic/page.tsx): استبدال النموذج الثابت الطويل بـ `DiagnosticRunner` مع تحديث النص التمهيدي ليشير لزر «لا أعرف — تخطَّ هذا السؤال»، وإضافة بطاقة بارزة بلون الإتقان (`card-filled` + حد بداية ذهبي + `chip-mastery`) عند `skippedLessons.length > 0 && savedMinutes > 0` تعرض **«وفّرتَ على نفسك نحو X (بتخطي ...)»**.
+- **الاختبارات:**
+  - [`packages/domain/src/services/diagnostic.test.ts`](file:///d:/my-projects/Qalam/packages/domain/src/services/diagnostic.test.ts): التحقق من `savedMinutes` (14 لدرسين × 60 ثانية، 7 لدرس واحد، 0 بلا تخطي).
+  - [`packages/domain/src/services/quiz-grading.test.ts`](file:///d:/my-projects/Qalam/packages/domain/src/services/quiz-grading.test.ts): اختبار تجاهل القيم الفارغة وغير الرقمية والكسرية والسالبة في `gradeQuiz`.
+  - [`packages/application/src/use-cases/diagnostic.usecases.test.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/diagnostic.usecases.test.ts): التحقق من `savedMinutes` عند التسليم وعند الاسترجاع بالمعرّف وعند عدم التخطي، وتجاهل القيم الفارغة/غير الرقمية/السالبة.
+  - جديد [`apps/web/src/components/diagnostic-runner.test.ts`](file:///d:/my-projects/Qalam/apps/web/src/components/diagnostic-runner.test.ts) (5 اختبارات): دوال الحالة (`setQuestionAnswer`، `clearQuestionAnswer`، `getDiagnosticProgress`، `getSubmittableAnswers`) والعرض المبدئي لسؤال واحد وشريط التقدم وزر «لا أعرف» وعدم وجود حقول `q_` قبل خطوة التسليم.
+  - جديد [`apps/web/src/components/format.test.ts`](file:///d:/my-projects/Qalam/apps/web/src/components/format.test.ts) (2 اختباران): صياغة `formatApproxMinutes` و`skippedLessonsSummary`.
+- **البحث عن مهارات (`CLAUDE.md`):**
+  - استُعلم بـ `npx --yes skills find "react quiz form accessibility"`؛ أبرز النتائج `affaan-m/ecc@react-patterns` (10.2K تثبيت) و`affaan-m/ecc@frontend-a11y` (10.1K تثبيت) و`davila7/claude-code-templates@ui-ux-pro-max` (2.1K تثبيت)، ولم يُثبّت أي شيء بانتظار موافقة المالك.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 63 ملفًا، 393 اختبارًا ناجحًا (+2 ملفان، +9 اختبارات).
+  - لم يُجرَّب الفحص اليدوي التفاعلي في المتصفح (بدء الاختبار واختيار إجابة ثم الضغط على «لا أعرف» والتسليم ومراجعة بطاقة الوقت الموفَّر في الوضعين الفاتح والداكن وعلى الجوال) ولا `next build`.

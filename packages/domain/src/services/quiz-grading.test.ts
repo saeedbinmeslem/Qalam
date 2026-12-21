@@ -60,6 +60,25 @@ describe('gradeQuiz (التصحيح)', () => {
     expect(result.results[2]?.chosenIndex).toBeNull();
   });
 
+  it('يتجاهل القيم الفارغة أو غير الرقمية أو الكسرية أو السالبة ولا يعدّها صحيحة', () => {
+    const badAnswers = new Map<string, number>([
+      ['q1', '' as unknown as number],
+      ['q2', Number.NaN],
+      ['q3', 1.5],
+    ]);
+    const result = gradeQuiz(questions, badAnswers);
+    expect(result.correct).toBe(0);
+    expect(result.results.every((r) => r.chosenIndex === null && !r.isCorrect)).toBe(true);
+
+    const negOrStr = new Map<string, number>([
+      ['q1', '1' as unknown as number],
+      ['q2', -1],
+    ]);
+    const second = gradeQuiz(questions, negOrStr);
+    expect(second.correct).toBe(0);
+    expect(second.results.every((r) => r.chosenIndex === null && !r.isCorrect)).toBe(true);
+  });
+
   it('اختبار فارغ: صفر بلا قسمة على صفر', () => {
     expect(gradeQuiz([], new Map())).toMatchObject({ total: 0, correct: 0, percent: 0 });
   });

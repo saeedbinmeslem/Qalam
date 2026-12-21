@@ -8,12 +8,15 @@ import { useActionState } from 'react';
 import { InlinePending } from './inline-pending';
 import { askLessonAction, type AskState } from '../app/paths/[pathId]/lessons/[lessonId]/ask-action';
 
-export function AskQalam({ pathId, lessonId }: { pathId: string; lessonId: string }) {
+export function AskQalam({ pathId, lessonId, embedded = false }: { pathId: string; lessonId: string; embedded?: boolean }) {
   const [state, action, pending] = useActionState<AskState, FormData>(askLessonAction, {});
 
   return (
-    <section className="mt-10 max-w-[40rem] border-s-4 border-violet ps-5" aria-labelledby="ask-title">
-      <h2 id="ask-title" className="font-display text-xl font-semibold text-on-surface">
+    <section
+      className={embedded ? 'border-s-4 border-violet ps-4' : 'mt-10 max-w-[40rem] border-s-4 border-violet ps-5'}
+      aria-labelledby="ask-title"
+    >
+      <h2 id="ask-title" className={`font-display font-semibold text-on-surface ${embedded ? 'text-lg' : 'text-xl'}`}>
         اسأل قلم عن هذا الدرس
       </h2>
       <p className="mt-1 text-sm text-on-surface-variant">يجيبك من مادة الدرس فقط، فإن لم تكفِ أخبرك بصدق.</p>

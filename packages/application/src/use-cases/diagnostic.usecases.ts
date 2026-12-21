@@ -36,6 +36,8 @@ export interface DiagnosticDeps {
 export interface DiagnosticOutcome {
   result: QuizResult;
   skippedLessons: Array<{ lessonId: string; title: string; reason: string }>;
+  /** الوقت التقديري الموفَّر بالدقائق (مجموع المدد التقديرية للدروس المتخطاة) */
+  savedMinutes: number;
 }
 
 export interface DiagnosticAttemptOutcome extends DiagnosticOutcome {
@@ -77,6 +79,7 @@ async function evaluate(
 const toOutcome = (result: QuizResult, plan: ReturnType<typeof planDiagnosticSkips>): DiagnosticOutcome => ({
   result,
   skippedLessons: plan.skips.map((s) => ({ lessonId: s.lesson.id, title: s.lesson.title, reason: s.reason })),
+  savedMinutes: plan.savedMinutes,
 });
 
 /** أسئلة التشخيصي (مصفوفة فارغة عند غياب أسئلة معتمدة كافية، فلا يُعرض الزر) */

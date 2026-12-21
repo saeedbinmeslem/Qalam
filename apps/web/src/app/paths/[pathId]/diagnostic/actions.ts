@@ -17,7 +17,10 @@ export async function submitDiagnosticAction(formData: FormData): Promise<void> 
 
   const answers: Record<string, number> = {};
   for (const [key, value] of formData.entries()) {
-    if (key.startsWith('q_')) answers[key.slice(2)] = Number(value);
+    if (!key.startsWith('q_') || typeof value !== 'string') continue;
+    const raw = value.trim();
+    if (!/^\d+$/.test(raw)) continue;
+    answers[key.slice(2)] = Number(raw);
   }
 
   const { submitDiagnostic, buildPersonalPlan } = await getContainer();

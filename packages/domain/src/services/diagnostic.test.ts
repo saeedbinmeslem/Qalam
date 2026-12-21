@@ -91,6 +91,8 @@ describe('planDiagnosticSkips (قاعدة التخطي)', () => {
     expect(plan.masteredConceptIds).toEqual(['a']);
     expect(plan.skips.map((s) => s.lesson.id)).toEqual(['l1', 'l2']);
     expect(plan.skips[0]?.reason).toBe('أجبتَ صحيحًا على سؤالين عن «الأول» في الاختبار التشخيصي');
+    // كل درس 60 ثانية: estimateLessonMinutes(60) = ceil(1.5) + 5 = 7 دقائق، ولدرسين = 14 دقيقة
+    expect(plan.savedMinutes).toBe(14);
   });
 
   it('لا يتخطى مفهومًا بسؤال واحد فقط (دليل غير كافٍ) ولا عند أي خطأ', () => {
@@ -98,9 +100,12 @@ describe('planDiagnosticSkips (قاعدة التخطي)', () => {
     const plan = planDiagnosticSkips(path, questions, result, names);
     expect(plan.masteredConceptIds).toEqual(['b']); // c بسؤال واحد، و a أخطأ فيه
     expect(plan.skips.map((s) => s.lesson.id)).toEqual(['l3']);
+    expect(plan.savedMinutes).toBe(7);
   });
 
-  it('بلا إجابات: لا تخطي', () => {
-    expect(planDiagnosticSkips(path, questions, grade({}), names).skips).toEqual([]);
+  it('بلا إجابات: لا تخطي ووقت موفَّر يساوي صفرًا', () => {
+    const plan = planDiagnosticSkips(path, questions, grade({}), names);
+    expect(plan.skips).toEqual([]);
+    expect(plan.savedMinutes).toBe(0);
   });
 });

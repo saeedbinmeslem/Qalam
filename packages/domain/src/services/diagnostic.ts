@@ -10,6 +10,7 @@ import type { Lesson } from '../entities/lesson.js';
 import type { QuizQuestion } from '../entities/quiz-question.js';
 import type { ConceptId } from '../value-objects/identifiers.js';
 import type { QuizResult } from './quiz-grading.js';
+import { estimateLessonMinutes } from './study-plan.js';
 
 /** أقل عدد أسئلة نسعى إليه في التشخيصي ليكون دليلًا كافيًا على فهم المتعلم (يقلّ فقط إن لم يعتمد المالك ما يكفي) */
 export const MIN_DIAGNOSTIC_QUESTIONS = 15;
@@ -63,6 +64,8 @@ export interface DiagnosticPlan {
   masteredConceptIds: ConceptId[];
   /** الدروس المقترح تخطيها (مفهومها متقَن) مع سبب القرار */
   skips: Array<{ lesson: Lesson; reason: string }>;
+  /** الوقت التقديري الموفَّر بالدقائق (مجموع المدد التقديرية للدروس المتخطاة كما في خطة الدراسة) */
+  savedMinutes: number;
 }
 
 export function planDiagnosticSkips(
@@ -96,5 +99,6 @@ export function planDiagnosticSkips(
       return { lesson, reason: `أجبتَ صحيحًا على ${count} عن «${name}» في الاختبار التشخيصي` };
     });
 
-  return { masteredConceptIds: [...mastered], skips };
+  const savedMinutes = skips.reduce((sum, s) => sum + estimateLessonMinutes(s.lesson.segment.durationSeconds), 0);
+  return { masteredConceptIds: [...mastered], skips, savedMinutes };
 }

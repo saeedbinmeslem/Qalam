@@ -1,10 +1,13 @@
 /**
  * @file page.tsx
- * @description الاختبار التشخيصي: بلا `attempt` يعرض الأسئلة، ومعه يعرض نتيجة المحاولة المحفوظة في الخادم
- * والدروس المتخطاة بأسبابها (بلا إجابات في الرابط). الأسئلة معتمدة فقط.
+ * @description الاختبار التشخيصي: بلا `attempt` يعرض الأسئلة خطوة بخطوة (عبر DiagnosticRunner)،
+ * ومعه يعرض نتيجة المحاولة المحفوظة في الخادم والوقت الموفَّر والدروس المتخطاة بأسبابها (بلا إجابات في الرابط).
+ * الأسئلة معتمدة فقط.
  */
 import Link from 'next/link';
 import { BackLink } from '../../../../components/back-link';
+import { DiagnosticRunner } from '../../../../components/diagnostic-runner';
+import { formatApproxMinutes, skippedLessonsSummary } from '../../../../components/format';
 import { MIN_DIAGNOSTIC_QUESTIONS } from '@qalam/domain';
 import { notFound, redirect } from 'next/navigation';
 import { getAuth } from '../../../../composition/auth';
@@ -50,13 +53,29 @@ export default async function DiagnosticPage({
         </div>
       );
     }
-    const { result, skippedLessons } = outcome;
+    const { result, skippedLessons, savedMinutes } = outcome;
     return (
       <div className="mx-auto max-w-2xl px-5 md:px-8 py-12">
         <h1 className="font-display text-display text-on-surface">نتيجة الاختبار التشخيصي</h1>
         <p role="status" className="mt-3 text-xl text-on-surface">
           أجبتَ صحيحًا على {result.correct} من {result.total} ({result.percent}%)
         </p>
+
+        {skippedLessons.length > 0 && savedMinutes > 0 ? (
+          <div className="card-filled mt-6 border border-outline-variant border-s-4 border-s-highlighter p-5">
+            <span className="chip chip-mastery">وقت موفَّر</span>
+            <p className="mt-2.5 font-display text-lg font-bold leading-snug text-on-surface sm:text-xl">
+              وفّرتَ على نفسك نحو{' '}
+              <span className="tabular text-tertiary">{formatApproxMinutes(savedMinutes)}</span>{' '}
+              <span className="font-normal text-on-surface-variant">
+                ({skippedLessonsSummary(skippedLessons.length)})
+              </span>
+            </p>
+            <p className="mt-1.5 text-xs text-on-surface-variant">
+              تقدير يشمل مشاهدة كل درس مع التوقف والمراجعة والاختبار القصير.
+            </p>
+          </div>
+        ) : null}
 
         <section className="mt-8" aria-labelledby="plan-title">
           <h2 id="plan-title" className="font-display text-xl font-semibold text-on-surface">
@@ -105,8 +124,8 @@ export default async function DiagnosticPage({
       <BackLink href={back}>المسار</BackLink>
       <h1 className="mt-2 font-display text-display text-on-surface">الاختبار التشخيصي</h1>
       <p className="mt-2 text-on-surface-variant">
-        عدد الأسئلة: {questions.length}. نقيس ما تعرفه الآن لنتخطى لك ما أتقنته. لا تخمّن: اتركه فارغًا إن لم تعرف، فالخطأ
-        لا يضرّك، بل يعني فقط أن الدرس سيبقى في خطتك.
+        عدد الأسئلة: {questions.length}. نقيس ما تعرفه الآن لنتخطى لك ما أتقنته. لا تخمّن: اضغط «لا أعرف — تخطَّ هذا السؤال»
+        إن لم تكن متأكدًا، فالخطأ لا يضرّك، بل يعني فقط أن الدرس سيبقى في خطتك.
       </p>
       {questions.length < MIN_DIAGNOSTIC_QUESTIONS ? (
         <p className="mt-2 text-sm text-on-surface-variant">
@@ -115,27 +134,7 @@ export default async function DiagnosticPage({
       ) : (
         <p className="mt-2 text-sm text-on-surface-variant">الأسئلة موزعة على كورسات المسار كلها لنقيس فهمك الفعلي قبل كتابة خطتك.</p>
       )}
-      <form action={submitDiagnosticAction} className="mt-6 space-y-6">
-        <input type="hidden" name="pathId" value={pathId} />
-        {questions.map((question, index) => (
-          <fieldset key={question.id} className="card-outlined p-4">
-            <legend className="px-1 font-medium text-on-surface">
-              {index + 1}. {question.prompt}
-            </legend>
-            <div className="mt-2 space-y-2">
-              {question.choices.map((choice, i) => (
-                <label key={i} className="flex cursor-pointer items-start gap-3 rounded-md p-2 hover:bg-surface-container-low">
-                  <input type="radio" name={`q_${question.id}`} value={i} className="mt-1.5" />
-                  <span>{choice}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ))}
-        <button type="submit" className="btn-filled">
-          تسليم الإجابات
-        </button>
-      </form>
+      <DiagnosticRunner pathId={pathId} questions={questions} action={submitDiagnosticAction} />
     </div>
   );
 }

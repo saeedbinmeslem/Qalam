@@ -87,6 +87,8 @@ describe('الاختبار التشخيصي', () => {
     expect(outcome.result).toMatchObject({ correct: 3, total: 3, percent: 100 });
     expect(outcome.skippedLessons.map((s) => s.lessonId)).toEqual(['l1', 'l2']);
     expect(outcome.skippedLessons[0]?.reason).toContain('«المفهوم أ»');
+    // درسان مدة كل منهما 60 ثانية: estimateLessonMinutes(60) = 7 دقائق، المجموع 14 دقيقة
+    expect(outcome.savedMinutes).toBe(14);
 
     expect(events.map((e) => e.type)).toEqual(['diagnostic_completed', 'plan_decision', 'plan_decision']);
     expect(events[0]?.payload).toMatchObject({
@@ -105,6 +107,7 @@ describe('الاختبار التشخيصي', () => {
     const saved = await getResult.execute({ userId: 'u', pathId: 'p', attemptId: 'diag-1' });
     expect(saved?.result).toMatchObject({ correct: 3, total: 3, percent: 100 });
     expect(saved?.skippedLessons.map((s) => s.lessonId)).toEqual(['l1', 'l2']);
+    expect(saved?.savedMinutes).toBe(14);
     expect(await getResult.execute({ userId: 'other', pathId: 'p', attemptId: 'diag-1' })).toBeNull();
     expect(await getResult.execute({ userId: 'u', pathId: 'other-path', attemptId: 'diag-1' })).toBeNull();
     expect(await getResult.execute({ userId: 'u', pathId: 'p', attemptId: 'missing' })).toBeNull();
@@ -123,12 +126,34 @@ describe('الاختبار التشخيصي', () => {
     const submit = new SubmitDiagnosticUseCase(deps, { record: async (e) => void events.push(e) }, { now: () => new Date() }, ids);
     const outcome = await submit.execute({ userId: 'u', pathId: 'p', answers: { a1: 0, a2: 2, b1: 0 } });
     expect(outcome.skippedLessons).toEqual([]);
+    expect(outcome.savedMinutes).toBe(0);
     expect(events.map((e) => e.type)).toEqual(['diagnostic_completed']);
     expect(events[0]?.payload['wrongQuestionIds']).toEqual(['a2']);
 
     const saved = await new GetDiagnosticAttemptResultUseCase(deps, reader).execute({ userId: 'u', pathId: 'p', attemptId: outcome.attemptId });
     expect(saved?.skippedLessons).toEqual([]);
+    expect(saved?.savedMinutes).toBe(0);
     expect(events).toHaveLength(1);
+  });
+
+  it('يتجاهل القيم الفارغة وغير الرقمية والسالبة عند التسليم ولا يعدّها إجابات صحيحة', async () => {
+    const events: LearningEvent[] = [];
+    const deps = build();
+    const submit = new SubmitDiagnosticUseCase(deps, { record: async (e) => void events.push(e) }, { now: () => new Date() }, { next: () => 'diag-1' });
+    const outcome = await submit.execute({
+      userId: 'u',
+      pathId: 'p',
+      answers: {
+        a1: '' as unknown as number,
+        a2: Number.NaN,
+        b1: -1,
+      },
+    });
+    expect(outcome.result).toMatchObject({ correct: 0, total: 3, percent: 0 });
+    expect(outcome.skippedLessons).toEqual([]);
+    expect(outcome.savedMinutes).toBe(0);
+    expect(events[0]?.payload['answers']).toEqual({});
+    expect(events[0]?.payload['wrongQuestionIds']).toEqual(['a1', 'a2', 'b1']);
   });
 
   it('يرفض مسارًا غير موجود أو بلا أسئلة معتمدة', async () => {
