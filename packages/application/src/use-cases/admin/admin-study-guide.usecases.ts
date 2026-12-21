@@ -108,14 +108,25 @@ export class GenerateStudyGuideUseCase {
  * زر «لخّص الدرس» للمتعلم: يولّد الملخص بالذكاء الاصطناعي عند الطلب فقط من ملاحظات الدرس، ويحفظه مرة واحدة
  * (ذاكرة مؤقتة) فلا يتكرر الاستدعاء ولا يتغير ما قرأه غيرك. لا يمسّ وسم المراجعة البشرية.
  */
+export interface SummarizeLessonOptions {
+  /** إذا كان true، يرفض تلخيص درس مسودة أو داخل حاوية مسودة (لواجهة المتعلم) */
+  onlyPublished?: boolean;
+}
+
 export class SummarizeLessonUseCase {
-  constructor(private readonly deps: Pick<QuizAdminDeps, 'paths' | 'concepts' | 'llm'>) {}
+  constructor(
+    private readonly deps: Pick<QuizAdminDeps, 'paths' | 'concepts' | 'llm'>,
+    private readonly options: SummarizeLessonOptions = {},
+  ) {}
 
   async execute(request: { userId: string; pathId: string; lessonId: string }): Promise<{ text: string; created: boolean }> {
     const path = await loadPath(this.deps.paths, request.pathId);
     const found = path.findLesson(createLessonId(request.lessonId));
     if (!found) throw new NotFoundError('الدرس');
     const { module, lesson, course } = found;
+    if (this.options.onlyPublished && !path.toPublishedView()?.findLesson(lesson.id)) {
+      throw new NotFoundError('الدرس');
+    }
     if (lesson.studyGuide) return { text: lesson.studyGuide, created: false };
 
     const text = await generateStudyGuideText(this.deps, lesson, course.conceptId);

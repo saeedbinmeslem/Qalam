@@ -26,3 +26,19 @@ describe('Lesson.youtubeVideoId', () => {
     expect(make('qalam/lessons/long-public-id').youtubeVideoId).toBeUndefined();
   });
 });
+
+describe('Lesson publish / unpublish والمراجعة البشرية', () => {
+  it('publish يضبط النشر والمراجعة معًا، وunpublish يسحب النشر فقط ويحفظ سجل المراجعة', () => {
+    const draft = make('abcdefghijk');
+    expect(draft.isPublished).toBe(false);
+    expect(draft.reviewedByHuman).toBe(false);
+
+    const published = draft.publish();
+    expect(published.isPublished).toBe(true);
+    expect(published.reviewedByHuman).toBe(true);
+
+    const unpublished = published.unpublish();
+    expect(unpublished.isPublished).toBe(false);
+    expect(unpublished.reviewedByHuman).toBe(true);
+  });
+});

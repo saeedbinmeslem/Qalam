@@ -43,6 +43,7 @@ import {
   InMemoryEventRecorder,
   InMemoryPathRepository,
   InMemoryQuestionRepository,
+  PublishedPathRepository,
   FileSnapshotStore,
   takeSnapshot,
   SupabaseConceptRepository,
@@ -101,12 +102,19 @@ function assemble(
   questions: QuestionRepositoryPort,
   concepts: ConceptRepositoryPort,
 ): Container {
-  const diagnosticDeps = { paths, questions, concepts };
-  const learningAgent = new LearningAgent({ paths, events, recorder: events, clock: systemClock, llm: getAgentLlmClient() });
-  const planDeps = { paths, events, clock: systemClock, llm: getPlanLlmClient(), concepts };
+  const publishedPaths = new PublishedPathRepository(paths);
+  const diagnosticDeps = { paths: publishedPaths, questions, concepts };
+  const learningAgent = new LearningAgent({
+    paths: publishedPaths,
+    events,
+    recorder: events,
+    clock: systemClock,
+    llm: getAgentLlmClient(),
+  });
+  const planDeps = { paths: publishedPaths, events, clock: systemClock, llm: getPlanLlmClient(), concepts };
   return {
     // السؤال: نماذج خفيفة أولًا، وإجمالي 120ث (تحت maxDuration لصفحة الدرس) ليبقى الردّ مفتوحًا لدقيقتين عند البطء
-    askLesson: new AskLessonUseCase({ paths, llm: getPlanLlmClient(120000, { fast: true }) }),
+    askLesson: new AskLessonUseCase({ paths: publishedPaths, llm: getPlanLlmClient(120000, { fast: true }) }),
     startOnboarding: new StartOnboardingUseCase(planDeps),
     // صياغة العناوين تجري في الخلفية، فمهلتها أطول من مهلة اختيار المسار
     buildPersonalPlan: new BuildPersonalPlanUseCase({ ...planDeps, llm: getPlanLlmClient(100000) }),
@@ -124,17 +132,17 @@ function assemble(
     getLessonQuiz: new GetLessonQuizUseCase(questions),
     getQuizResult: new GetQuizResultUseCase(questions),
     submitQuiz: new SubmitQuizUseCase(questions, events, systemClock),
-    getPathProgress: new GetPathProgressUseCase(paths, events),
-    getLearningPath: new GetLearningPathUseCase(paths, concepts, { onlyPublished: true }),
-    getLesson: new GetLessonUseCase(paths, { onlyPublished: true }),
-    listLearningPaths: new ListLearningPathsUseCase(paths, { onlyPublished: true }),
+    getPathProgress: new GetPathProgressUseCase(publishedPaths, events),
+    getLearningPath: new GetLearningPathUseCase(publishedPaths, concepts, { onlyPublished: true }),
+    getLesson: new GetLessonUseCase(publishedPaths, { onlyPublished: true }),
+    listLearningPaths: new ListLearningPathsUseCase(publishedPaths, { onlyPublished: true }),
     recordLearningEvent: new RecordLearningEventUseCase(events, systemClock),
     learningAgent,
-    searchLessonLibrary: new SearchLessonLibraryUseCase(paths),
-    getConceptMap: new GetConceptMapUseCase(concepts, paths),
-    getConceptDetail: new GetConceptDetailUseCase(concepts, paths),
-    getLearnerDashboard: new GetLearnerDashboardUseCase(paths, events, learningAgent),
-    getStudentAchievements: new GetStudentAchievementsUseCase(paths, events, concepts, systemClock),
+    searchLessonLibrary: new SearchLessonLibraryUseCase(publishedPaths),
+    getConceptMap: new GetConceptMapUseCase(concepts, publishedPaths),
+    getConceptDetail: new GetConceptDetailUseCase(concepts, publishedPaths),
+    getLearnerDashboard: new GetLearnerDashboardUseCase(publishedPaths, events, learningAgent),
+    getStudentAchievements: new GetStudentAchievementsUseCase(publishedPaths, events, concepts, systemClock),
   };
 }
 

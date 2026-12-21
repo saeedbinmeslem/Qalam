@@ -237,22 +237,51 @@ describe('اعتماد كل أسئلة الدرس دفعة واحدة', () => {
 });
 
 describe('اعتماد الدروس دفعة (كورس أو وحدة)', () => {
-  it('يعتمد غير المعتمد في الوحدة أو الكورس، ويمنع غير المدير', async () => {
+  it('يعتمد غير المعتمد في الوحدة أو الكورس هرميًا مع الآباء ودون الإخوة، ويمنع غير المدير', async () => {
     const { deps, pathId, lessonId, fields } = await setup();
-    const path = (await deps.paths.findById(pathId as never))!;
-    const course = path.courses[0]!;
+    const initialPath = (await deps.paths.findById(pathId as never))!;
+    const course = initialPath.courses[0]!;
     const moduleId = course.modules[0]!.id;
     await new AddLessonUseCase(deps).execute({ actor: admin, pathId, moduleId, ...fields, title: 'ثاني' });
     await new SetLessonReviewUseCase(deps).execute({ actor: admin, pathId, lessonId, reviewed: true });
-    const lessons = async () => (await deps.paths.findById(pathId as never))!.courses[0]!.modules[0]!.lessons;
+    const loadPath = async () => (await deps.paths.findById(pathId as never))!;
+    const lessons = async () => (await loadPath()).courses[0]!.modules[0]!.lessons;
 
     await expect(new ApproveLessonsUseCase(deps).execute({ actor: stranger, pathId, moduleId })).rejects.toBeInstanceOf(ForbiddenError);
     expect(await new ApproveLessonsUseCase(deps).execute({ actor: admin, pathId, moduleId })).toEqual({ approved: 1 });
-    expect((await lessons()).every((l) => l.reviewedByHuman)).toBe(true);
+    expect((await lessons()).every((l) => l.reviewedByHuman && l.isPublished)).toBe(true);
+    expect((await loadPath()).isPublished).toBe(true);
+    expect((await loadPath()).courses[0]!.isPublished).toBe(true);
+    expect((await loadPath()).courses[0]!.modules[0]!.isPublished).toBe(true);
 
     await new UpdateLessonUseCase(deps).execute({ actor: admin, pathId, lessonId, ...fields, title: 'عُدّل' });
     expect(await new ApproveLessonsUseCase(deps).execute({ actor: admin, pathId, courseId: course.id })).toEqual({ approved: 1 });
+    expect((await loadPath()).isPublished).toBe(true);
+    expect((await loadPath()).courses[0]!.isPublished).toBe(true);
+    expect((await loadPath()).courses[0]!.modules[0]!.isPublished).toBe(true);
     await expect(new ApproveLessonsUseCase(deps).execute({ actor: admin, pathId, courseId: 'nope' })).rejects.toThrow('الكورس');
+  });
+
+  it('يعتمد الآباء حتى لو كانت كل الدروس معتمدة ومراجعة سابقًا (حالة قديمة)', async () => {
+    const { deps, pathId } = await setup();
+    const path = (await deps.paths.findById(pathId as never))!;
+    const course = path.courses[0]!;
+    const module = course.modules[0]!;
+    const published = path.publishCourseTree(course.id);
+    const publishedCourse = published.findCourse(course.id)!;
+    const stalePath = published.unpublish();
+    stalePath.replaceCourse(publishedCourse.unpublish());
+    await deps.paths.save(stalePath);
+
+    const stale = (await deps.paths.findById(pathId as never))!;
+    expect(stale.isPublished).toBe(false);
+    expect(stale.courses[0]!.isPublished).toBe(false);
+
+    expect(await new ApproveLessonsUseCase(deps).execute({ actor: admin, pathId, moduleId: module.id })).toEqual({ approved: 0 });
+    const after = (await deps.paths.findById(pathId as never))!;
+    expect(after.isPublished).toBe(true);
+    expect(after.courses[0]!.isPublished).toBe(true);
+    expect(after.courses[0]!.modules[0]!.isPublished).toBe(true);
   });
 });
 

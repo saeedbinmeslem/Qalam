@@ -110,7 +110,7 @@ describe('GetLearningPathUseCase (حالة استخدام استرجاع الم�
     await expect(useCase.execute({ pathId })).rejects.toThrowError(/غير موجود/);
   });
 
-  it('عند طلب المنشور فقط: يعرض المسار المعتمد بدون الكورسات أو الدروس غير المعتمدة', async () => {
+  it('عند طلب المنشور فقط: يخفي الكورسات الفارغة وغير المعتمدة ويرمي خطأً إن فرغ المسار تمامًا', async () => {
     const repo = new InMemoryPathRepository();
     const useCase = new GetLearningPathUseCase(repo, undefined, { onlyPublished: true });
     const pathId = createPathId('pub-path');
@@ -123,8 +123,8 @@ describe('GetLearningPathUseCase (حالة استخدام استرجاع الم�
       isPublished: true,
     });
 
-    // كورس 1 معتمد لكن وحدته مسودة
-    const course1 = new Course({
+    // كورس 1 معتمد لكن وحدته مسودة (يُخفى لأنه فارغ)
+    const emptyPublishedCourse = new Course({
       id: createCourseId('c1'),
       conceptId: createConceptId('k1'),
       title: 'كورس 1',
@@ -132,35 +132,65 @@ describe('GetLearningPathUseCase (حالة استخدام استرجاع الم�
       orderIndex: 1,
       isPublished: true,
     });
-    const draftMod = new Module({
-      id: createModuleId('m1'),
-      title: 'وحدة مسودة',
-      description: '',
-      orderIndex: 1,
-      isPublished: false,
-    });
-    course1.addModule(draftMod);
-    path.addCourse(course1);
+    emptyPublishedCourse.addModule(
+      new Module({
+        id: createModuleId('m1'),
+        title: 'وحدة مسودة',
+        description: '',
+        orderIndex: 1,
+        isPublished: false,
+      }),
+    );
+    path.addCourse(emptyPublishedCourse);
 
     // كورس 2 غير معتمد
-    const draftCourse = new Course({
-      id: createCourseId('c2'),
-      conceptId: createConceptId('k1'),
-      title: 'كورس 2 مسودة',
-      description: '',
-      orderIndex: 2,
-      isPublished: false,
-    });
-    path.addCourse(draftCourse);
+    path.addCourse(
+      new Course({
+        id: createCourseId('c2'),
+        conceptId: createConceptId('k1'),
+        title: 'كورس 2 مسودة',
+        description: '',
+        orderIndex: 2,
+        isPublished: false,
+      }),
+    );
 
+    await repo.save(path);
+    await expect(useCase.execute({ pathId })).rejects.toThrowError(/غير موجود/);
+
+    // إضافة كورس 3 معتمد بدرس معتمد ← يظهر وحده فقط دون الفارغ والمسودة
+    const validCourse = new Course({
+      id: createCourseId('c3'),
+      conceptId: createConceptId('k1'),
+      title: 'كورس 3',
+      description: '',
+      orderIndex: 3,
+      isPublished: true,
+    });
+    const validModule = new Module({
+      id: createModuleId('m3'),
+      title: 'وحدة معتمدة',
+      description: '',
+      orderIndex: 1,
+      isPublished: true,
+    });
+    validModule.addLesson(
+      new Lesson({
+        id: createLessonId('l3'),
+        title: 'درس معتمد',
+        segment: new VideoSegment({ videoId: 'dQw4w9WgXcQ', startSeconds: 0, endSeconds: 60 }),
+        sourceUrl: 'https://youtube.com/watch?v=dQw4w9WgXcQ',
+        channelName: 'قناة',
+        isPublished: true,
+      }),
+    );
+    validCourse.addModule(validModule);
+    path.addCourse(validCourse);
     await repo.save(path);
 
     const result = await useCase.execute({ pathId });
-    // فقط كورس 1 يظهر، لكن وحداته 0
-    expect(result.path.courses).toHaveLength(1);
-    expect(result.path.courses[0]!.id).toBe('c1');
-    expect(result.path.courses[0]!.modules).toHaveLength(0);
-    expect(result.totalModulesCount).toBe(0);
-    expect(result.totalLessonsCount).toBe(0);
+    expect(result.path.courses.map((c) => c.id)).toEqual([createCourseId('c3')]);
+    expect(result.totalModulesCount).toBe(1);
+    expect(result.totalLessonsCount).toBe(1);
   });
 });

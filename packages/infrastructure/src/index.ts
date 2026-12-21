@@ -5,6 +5,7 @@
 
 // محولات التخزين (Persistence Adapters)
 export * from './persistence/in-memory-path.repository.js';
+export * from './persistence/published-path.repository.js';
 export * from './persistence/in-memory-learner.repository.js';
 export * from './persistence/seed-data.js';
 

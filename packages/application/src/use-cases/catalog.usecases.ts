@@ -163,11 +163,11 @@ export class GetConceptDetailUseCase {
     const concept = await this.concepts.findById(request.conceptId);
     if (!concept) return null;
     const [all, rawPath] = await Promise.all([this.concepts.findAll(), this.paths.findById(concept.pathId)]);
-    if (rawPath && !rawPath.isPublished) return null;
     const path = rawPath?.toPublishedView() ?? null;
-    const courses = (path?.courses ?? []).filter((c) => c.conceptId === concept.id);
+    if (!path) return null;
+    const courses = path.courses.filter((c) => c.conceptId === concept.id);
     return {
-      concept: toItem(concept, new Map(all.map((c) => [c.id as string, c.name])), new Map(path ? [[path.id as string, path.title]] : []), courses),
+      concept: toItem(concept, new Map(all.map((c) => [c.id as string, c.name])), new Map([[path.id as string, path.title]]), courses),
       courses,
     };
   }

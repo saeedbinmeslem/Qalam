@@ -17,13 +17,27 @@ import {
   inputClass,
   primaryButton,
 } from '../../../../components/admin-ui';
+import {
+  ContainerStatusChip,
+  getApprovalState,
+  unpublishCourseMessage,
+} from '../../../../components/admin-approval';
+import { ApproveDialog } from '../../../../components/approve-dialog';
 import { ConfirmSubmit } from '../../../../components/confirm-submit';
 import { formatDuration } from '../../../../components/format';
 import { ImportSourceCard } from '../../../../components/import-source-card';
 import { getAdminContainer } from '../../../../composition/admin';
 import { CoverArt, courseCoverUrl } from '../../../../components/cover-art';
 import { CoverField } from '../../../../components/cover-field';
-import { addCourseAction, deletePathAction, publishPathAction, updatePathAction } from '../../actions';
+import {
+  addCourseAction,
+  approveLessonsAction,
+  approveQuizzesAction,
+  deletePathAction,
+  publishCourseAction,
+  publishPathAction,
+  updatePathAction,
+} from '../../actions';
 
 /** إجراءات هذه الصفحة (الاستيراد والإكمال الخلفي) تعمل تحت هذه المهلة */
 export const maxDuration = 300;
@@ -44,6 +58,17 @@ export default async function AdminPathPage({
   const { path } = result;
   const concepts = await admin.listConcepts.execute({ actor: admin.actor, pathId: path.id });
   const conceptOptions = concepts.map((c) => ({ id: c.id as string, name: c.name }));
+  const draftQuizEntries = await Promise.all(
+    path.courses.map(async (course) => {
+      const counts = await admin.countDraftQuestions.execute({
+        actor: admin.actor,
+        pathId: path.id,
+        courseId: course.id,
+      });
+      return [course.id as string, Object.values(counts).reduce((sum, n) => sum + n, 0)] as const;
+    }),
+  );
+  const draftQuizzesByCourse = new Map<string, number>(draftQuizEntries);
 
   return (
     <>
@@ -123,35 +148,75 @@ export default async function AdminPathPage({
               <div className="space-y-4">
                 {courses.length === 0 ? <p className="text-sm text-on-surface-variant">لا كورسات في هذا المفهوم بعد.</p> : null}
                 {courses.map((course) => {
-                  const pending = course.modules.flatMap((m) => m.lessons).filter((l) => !l.reviewedByHuman).length;
+                  const state = getApprovalState(course);
+                  const pendingQuizzes = draftQuizzesByCourse.get(course.id) ?? 0;
+                  const back = `/admin/paths/${path.id}`;
                   return (
-                    <Link
+                    <article
                       key={course.id}
-                      href={`/admin/paths/${path.id}/courses/${course.id}`}
-                      className="card-outlined flex gap-4 overflow-hidden transition hover:border-outline"
+                      className="card-outlined flex flex-col overflow-hidden transition hover:border-outline sm:flex-row"
                     >
-                      <CoverArt
-                        seed={path.id}
-                        title={course.title}
-                        imageUrl={courseCoverUrl(course)}
-                        className="hidden w-40 shrink-0 sm:block"
-                      />
-                      <div className="min-w-0 flex-1 p-5">
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-display text-lg font-bold text-on-surface">
-                            {course.orderIndex}. {course.title}
-                          </h4>
-                          <span className={course.isPublished ? 'chip chip-primary text-xs' : 'chip chip-warn text-xs'}>
-                            {course.isPublished ? 'معتمد ✓' : 'مسودة'}
-                          </span>
+                      <Link href={`/admin/paths/${path.id}/courses/${course.id}`} className="flex min-w-0 flex-1 gap-4">
+                        <CoverArt
+                          seed={path.id}
+                          title={course.title}
+                          imageUrl={courseCoverUrl(course)}
+                          className="hidden w-40 shrink-0 sm:block"
+                        />
+                        <div className="min-w-0 flex-1 p-5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-display text-lg font-bold text-on-surface">
+                              {course.orderIndex}. {course.title}
+                            </h4>
+                            <ContainerStatusChip entity={course} />
+                          </div>
+                          <p className="mt-1 text-xs text-on-surface-variant">
+                            {course.modules.length} وحدة · {course.lessonsCount} درس · {formatDuration(course.totalDurationSeconds)}
+                            {state.pending > 0 ? ` · ${state.pending} بانتظار الاعتماد` : course.lessonsCount > 0 ? ' · كل الدروس معتمدة' : ''}
+                          </p>
+                          {course.description ? <p className="mt-2 text-sm text-on-surface-variant">{course.description}</p> : null}
                         </div>
-                        <p className="mt-1 text-xs text-on-surface-variant">
-                          {course.modules.length} وحدة · {course.lessonsCount} درس · {formatDuration(course.totalDurationSeconds)}
-                          {pending > 0 ? ` · ${pending} بانتظار المراجعة` : course.lessonsCount > 0 ? ' · كل الدروس معتمدة' : ''}
-                        </p>
-                        {course.description ? <p className="mt-2 text-sm text-on-surface-variant">{course.description}</p> : null}
+                      </Link>
+                      <div className="flex flex-wrap items-center gap-2 border-t border-outline-variant p-4 sm:shrink-0 sm:flex-col sm:items-end sm:justify-center sm:border-s sm:border-t-0">
+                        {!state.fullyApproved ? (
+                          <ApproveDialog
+                            action={approveLessonsAction}
+                            fields={{ pathId: path.id, courseId: course.id, returnTo: back }}
+                            mode="lessons"
+                            scope="الكورس"
+                            triggerLabel="اعتماد الكورس"
+                            pathTitle={path.title}
+                            modulesCount={course.modules.length}
+                            totalLessons={course.lessonsCount}
+                            pendingLessons={state.pending}
+                            pendingQuizzes={pendingQuizzes}
+                            className={primaryButton}
+                          />
+                        ) : null}
+                        {course.isPublished ? (
+                          <form action={publishCourseAction}>
+                            <input type="hidden" name="pathId" value={path.id} />
+                            <input type="hidden" name="courseId" value={course.id} />
+                            <input type="hidden" name="publish" value="false" />
+                            <input type="hidden" name="returnTo" value={back} />
+                            <ConfirmSubmit message={unpublishCourseMessage(course)} className={ghostButton}>
+                              سحب الاعتماد
+                            </ConfirmSubmit>
+                          </form>
+                        ) : null}
+                        {state.fullyApproved && pendingQuizzes > 0 ? (
+                          <ApproveDialog
+                            action={approveQuizzesAction}
+                            fields={{ pathId: path.id, courseId: course.id, returnTo: back }}
+                            mode="quizzes"
+                            scope="الكورس"
+                            pendingLessons={0}
+                            pendingQuizzes={pendingQuizzes}
+                            className={ghostButton}
+                          />
+                        ) : null}
                       </div>
-                    </Link>
+                    </article>
                   );
                 })}
               </div>

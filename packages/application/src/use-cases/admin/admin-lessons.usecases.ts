@@ -1,7 +1,8 @@
 /**
  * @file admin-lessons.usecases.ts
  * @description إدارة الدروس. قاعدة الجودة: أي تعديل على محتوى الدرس (الفيديو أو المقطع أو العنوان
- * أو المفهوم أو القناة أو الملخص) يُسقط وسم «مراجعة بشرية» والاعتماد للنشر، فلا يبقى درس معتمدًا بعد تغييره.
+ * أو المفهوم أو القناة أو الملخص) يُسقط وسم «مراجعة بشرية» والاعتماد للنشر (ومعه سحب هرمي للآباء الفارغة
+ * إن كان الدرس معتمدًا قبل التعديل)، فلا يبقى درس معتمدًا بعد تغييره.
  * وسم المراجعة والاعتماد لا يُمنح إلا عبر SetLessonReviewUseCase أو PublishLessonUseCase أو ApproveLessonsUseCase.
  */
 
@@ -116,9 +117,10 @@ export class UpdateLessonUseCase {
     const found = path.findLesson(createLessonId(request.lessonId));
     if (!found) throw new NotFoundError('الدرس');
 
+    const wasPublished = found.lesson.isPublished;
     const changes = buildLessonChanges(request);
     found.module.replaceLesson(found.lesson.update({ ...changes, reviewedByHuman: false, isPublished: false }));
-    await this.deps.paths.save(path);
+    await this.deps.paths.save(wasPublished ? path.unpublishLessonTree(found.lesson.id) : path);
   }
 }
 
@@ -150,7 +152,11 @@ export class MoveLessonUseCase {
   }
 }
 
-/** الوسيلة الوحيدة لمنح/سحب «مراجعة بشرية»؛ يقررها المالك بعد مشاهدة المقطع */
+/**
+ * الوسيلة الوحيدة لمنح/سحب «مراجعة بشرية»؛ يقررها المالك بعد مشاهدة المقطع.
+ * يتبع الاعتماد الهرمي: المنح يعتمد الوحدة والكورس والمسار دون الإخوة،
+ * والسحب يسحب الآباء فقط إن لم يبقَ فيها أبناء معتمدون.
+ */
 export class SetLessonReviewUseCase {
   constructor(private readonly deps: AdminDeps) {}
 
@@ -161,14 +167,21 @@ export class SetLessonReviewUseCase {
     const path = await loadPath(this.deps.paths, request.pathId);
     const found = path.findLesson(createLessonId(request.lessonId));
     if (!found) throw new NotFoundError('الدرس');
-    found.module.replaceLesson(found.lesson.update({ reviewedByHuman: request.reviewed, isPublished: request.reviewed }));
-    await this.deps.paths.save(path);
+    if (request.reviewed) {
+      await this.deps.paths.save(path.publishLessonTree(found.lesson.id));
+      return;
+    }
+    // سحب وسم المراجعة صراحةً يمسح الوسم والنشر معًا (بخلاف سحب النشر المؤقت الذي يُبقي سجل المراجعة)
+    const wasPublished = found.lesson.isPublished;
+    found.module.replaceLesson(found.lesson.update({ reviewedByHuman: false, isPublished: false }));
+    await this.deps.paths.save(wasPublished ? path.unpublishLessonTree(found.lesson.id) : path);
   }
 }
 
 /**
- * اعتماد دفعة من الدروس بضغطة واحدة: كل دروس كورس (`courseId`) أو كل دروس وحدة (`moduleId`).
- * القرار قرار المالك كالاعتماد الفردي، لكنه يوفّر الضغط درسًا درسًا؛ يعيد عدد الدروس التي اعتُمدت فعلًا.
+ * اعتماد دفعة من الدروس بضغطة واحدة: كل دروس كورس (`courseId`) أو كل دروس وحدة (`moduleId`)
+ * وفق الاعتماد الهرمي (مع اعتماد الآباء حتى المسار ودون المساس بالإخوة).
+ * القرار قرار المالك كالاعتماد الفردي، ويعيد عدد الدروس التي لم تكن معتمدة ومراجعة سابقًا.
  */
 export class ApproveLessonsUseCase {
   constructor(private readonly deps: AdminDeps) {}
@@ -179,24 +192,25 @@ export class ApproveLessonsUseCase {
     requireAdmin(this.deps.policy, request.actor);
     const path = await loadPath(this.deps.paths, request.pathId);
 
-    let modules;
+    let approved = 0;
+    let ancestorsUnpublished = false;
+    let updatedPath: LearningPath;
+
     if ('courseId' in request) {
       const course = path.findCourse(createCourseId(request.courseId));
       if (!course) throw new NotFoundError('الكورس');
-      modules = course.modules;
+      approved = course.pendingLessonsCount;
+      ancestorsUnpublished = !path.isPublished || !course.isPublished || course.modules.some((m) => !m.isPublished);
+      updatedPath = path.publishCourseTree(course.id);
     } else {
-      modules = [locateModule(path, request.moduleId)];
+      const module = locateModule(path, request.moduleId);
+      const course = path.courseOfModule(module.id)!;
+      approved = module.pendingLessonsCount;
+      ancestorsUnpublished = !path.isPublished || !course.isPublished || !module.isPublished;
+      updatedPath = path.publishModuleTree(module.id);
     }
 
-    let approved = 0;
-    for (const module of modules) {
-      for (const lesson of module.lessons) {
-        if (lesson.reviewedByHuman && lesson.isPublished) continue;
-        module.replaceLesson(lesson.update({ reviewedByHuman: true, isPublished: true }));
-        approved += 1;
-      }
-    }
-    if (approved > 0) await this.deps.paths.save(path);
+    if (approved > 0 || ancestorsUnpublished) await this.deps.paths.save(updatedPath);
     return { approved };
   }
 }

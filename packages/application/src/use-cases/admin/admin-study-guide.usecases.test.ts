@@ -136,6 +136,21 @@ describe('SummarizeLessonUseCase (زر لخّص الدرس للمتعلم)', () 
     const { deps, pathId, lessonId } = await setup(validGuide, false);
     await expect(new SummarizeLessonUseCase(deps).execute({ userId: 'l', pathId, lessonId })).rejects.toThrow('مادة كافية');
   });
+
+  it('مع onlyPublished يرفض تلخيص درس غير منشور ولا يستدعي النموذج، ويقبل المنشور', async () => {
+    const { deps, pathId, lessonId } = await setup();
+    let calls = 0;
+    const counting = { ...deps, llm: { generateJson: async () => (calls++, validGuide) } };
+    const summarize = new SummarizeLessonUseCase(counting, { onlyPublished: true });
+
+    await expect(summarize.execute({ userId: 'l', pathId, lessonId })).rejects.toThrow('الدرس غير موجود');
+    expect(calls).toBe(0);
+
+    await new SetLessonReviewUseCase(deps).execute({ actor: admin, pathId, lessonId, reviewed: true });
+    const created = await summarize.execute({ userId: 'l', pathId, lessonId });
+    expect(created.created).toBe(true);
+    expect(calls).toBe(1);
+  });
 });
 
 describe('SetStudyGuideUseCase', () => {

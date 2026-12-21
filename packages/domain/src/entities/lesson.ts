@@ -109,13 +109,16 @@ export class Lesson {
     });
   }
 
-  /** اعتماد الدرس للنشر (نسخة جديدة) */
+  /** اعتماد الدرس للنشر ومراجعته بشريًا (نسخة جديدة) */
   publish(): Lesson {
     return this.update({ isPublished: true, reviewedByHuman: true });
   }
 
-  /** إلغاء اعتماد الدرس (نسخة جديدة) */
+  /**
+   * إلغاء نشر الدرس مؤقتًا (نسخة جديدة) مع إبقاء سجل المراجعة البشرية `reviewedByHuman` محفوظًا؛
+   * عند تعديل محتوى الدرس نفسه أو سحب المراجعة صراحةً يُضبط الاثنان معًا على false.
+   */
   unpublish(): Lesson {
-    return this.update({ isPublished: false, reviewedByHuman: false });
+    return this.update({ isPublished: false });
   }
 }

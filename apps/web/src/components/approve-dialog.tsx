@@ -3,11 +3,11 @@
 /**
  * @file approve-dialog.tsx
  * @description نافذة تأكيد الاعتماد الجماعي (كورس أو وحدة) بهوية المنصة.
- * - وضع «الدروس»: تسأل عن اعتماد الدروس، مع خيار اعتماد اختباراتها معها (مفعّل افتراضيًا).
+ * - وضع «الدروس»: يوضّح الأثر الهرمي الكامل (الأبناء + الآباء + عدم تأثر الإخوة)، مع خيار اعتماد مسودات الاختبارات معه.
  * - وضع «الاختبارات»: يظهر حين لا يبقى درس معلّق وتبقى مسودات اختبارات، ويعتمد الاختبارات وحدها.
  * الإجراء نفسه (server action) يُمرَّر من الصفحة؛ والتحقق من الصلاحية في الخادم.
  */
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 
 interface ApproveDialogProps {
   /** approveLessonsAction في وضع الدروس، وapproveQuizzesAction في وضع الاختبارات */
@@ -16,17 +16,65 @@ interface ApproveDialogProps {
   fields: Record<string, string>;
   mode: 'lessons' | 'quizzes';
   /** «الكورس» أو «الوحدة» */
-  scope: string;
+  scope: 'الكورس' | 'الوحدة';
+  /** نص الزر الذي يفتح النافذة (اختياري) */
+  triggerLabel?: string;
+  /** عنوان المسار لتوضيح الأثر الهرمي */
+  pathTitle?: string;
+  /** عدد الوحدات داخل الكورس (يُعرض في وضع الكورس) */
+  modulesCount?: number;
+  /** إجمالي الدروس في النطاق */
+  totalLessons?: number;
   pendingLessons: number;
   pendingQuizzes: number;
   className?: string;
 }
 
-export function ApproveDialog({ action, fields, mode, scope, pendingLessons, pendingQuizzes, className }: ApproveDialogProps) {
+export function ApproveDialog({
+  action,
+  fields,
+  mode,
+  scope,
+  triggerLabel,
+  pathTitle,
+  modulesCount = 0,
+  totalLessons,
+  pendingLessons,
+  pendingQuizzes,
+  className,
+}: ApproveDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const isLessons = mode === 'lessons';
   const count = isLessons ? pendingLessons : pendingQuizzes;
-  const trigger = `${isLessons ? 'اعتماد دروس' : 'اعتماد اختبارات'} ${scope} (${count})`;
+  const trigger =
+    triggerLabel ?? (isLessons ? `اعتماد ${scope} للنشر` : `اعتماد اختبارات ${scope} (${count})`);
+  const resolvedTotal = totalLessons ?? pendingLessons;
+  const pathNote = pathTitle ? ` («${pathTitle}»)` : '';
+
+  const description = (() => {
+    if (!isLessons) {
+      return `دروس ${scope} معتمدة، وبقي ${pendingQuizzes} سؤالًا في الاختبارات بانتظار اعتمادك. هل تريد اعتمادها الآن؟`;
+    }
+    if (scope === 'الكورس') {
+      if (resolvedTotal === 0) {
+        return `هذا الكورس لا يضم دروسًا بعد. سيُعتمد الكورس والمسار${pathNote} هيكليًا، لكنه لن يظهر للمتعلمين قبل إضافة درس معتمد. الكورسات الأخرى لن تتأثر.`;
+      }
+      const pendingNote =
+        pendingLessons > 0 && pendingLessons < resolvedTotal
+          ? `(${pendingLessons} منها بانتظار الاعتماد) `
+          : '';
+      return `سيُعتمد هذا الكورس بكل وحداته (${modulesCount}) ودروسه (${resolvedTotal}) ${pendingNote}كما سيُعتمد المسار${pathNote} تلقائيًا. الكورسات الأخرى لن تتأثر.`;
+    }
+    if (resolvedTotal === 0) {
+      return `هذه الوحدة لا تضم دروسًا بعد. ستُعتمد الوحدة وكورسها والمسار${pathNote} هيكليًا، لكنها لن تظهر للمتعلمين قبل إضافة درس معتمد. الوحدات والكورسات الأخرى لن تتأثر.`;
+    }
+    const pendingNote =
+      pendingLessons > 0 && pendingLessons < resolvedTotal
+        ? `(${pendingLessons} منها بانتظار الاعتماد) `
+        : '';
+    return `ستُعتمد هذه الوحدة بكل دروسها (${resolvedTotal}) ${pendingNote}كما سيُعتمد كورسها والمسار${pathNote} تلقائيًا. الوحدات والكورسات الأخرى لن تتأثر.`;
+  })();
 
   return (
     <>
@@ -36,7 +84,7 @@ export function ApproveDialog({ action, fields, mode, scope, pendingLessons, pen
 
       <dialog
         ref={dialog}
-        aria-labelledby="approve-dialog-title"
+        aria-labelledby={titleId}
         onClick={(event) => {
           // النقر على الخلفية المعتمة يغلق النافذة
           if (event.target === dialog.current) dialog.current?.close();
@@ -59,16 +107,12 @@ export function ApproveDialog({ action, fields, mode, scope, pendingLessons, pen
             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary-container text-lg text-on-secondary-container">
               ✓
             </span>
-            <h2 id="approve-dialog-title" className="font-display text-lg font-bold">
-              {isLessons ? 'اعتماد الدروس' : 'اعتماد الاختبارات'}
+            <h2 id={titleId} className="font-display text-lg font-bold">
+              {isLessons ? `اعتماد ${scope}` : 'اعتماد الاختبارات'}
             </h2>
           </div>
 
-          <p className="text-sm leading-relaxed text-on-surface-variant">
-            {isLessons
-              ? `هل تريد اعتماد ${pendingLessons} درسًا في ${scope}؟ تصبح الدروس بعد الاعتماد ظاهرة للمتعلمين.`
-              : `دروس ${scope} معتمدة، وبقي ${pendingQuizzes} سؤالًا في الاختبارات بانتظار اعتمادك. هل تريد اعتمادها الآن؟`}
-          </p>
+          <p className="text-sm leading-relaxed text-on-surface-variant">{description}</p>
 
           {isLessons && pendingQuizzes > 0 ? (
             <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-md border border-outline-variant bg-surface-container-low p-3">
@@ -87,7 +131,7 @@ export function ApproveDialog({ action, fields, mode, scope, pendingLessons, pen
               إلغاء
             </button>
             <button type="submit" className="btn-filled">
-              {isLessons ? 'نعم، اعتمد' : 'اعتمد الاختبارات'}
+              {isLessons ? `نعم، اعتمد ${scope}` : 'اعتمد الاختبارات'}
             </button>
           </div>
         </form>

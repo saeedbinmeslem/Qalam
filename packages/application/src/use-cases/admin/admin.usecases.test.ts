@@ -224,7 +224,7 @@ describe('الدروس', () => {
     ).rejects.toThrow('الوحدة');
   });
 
-  it('وسم المراجعة يُمنح بالإجراء الخاص ويسقط عند تعديل المحتوى', async () => {
+  it('وسم المراجعة يُمنح بالإجراء الخاص هرميًا ويسقط مع الآباء الفارغة عند تعديل المحتوى', async () => {
     const { deps, pathId, moduleId } = await seeded();
     const { lessonId } = await new AddLessonUseCase(deps).execute({
       actor: admin,
@@ -232,11 +232,14 @@ describe('الدروس', () => {
       moduleId,
       ...lessonFields,
     });
-    const reviewedOf = () =>
-      (deps.paths as FakePaths).store.get(pathId)!.findLesson(lessonId as never)!.lesson.reviewedByHuman;
+    const path = () => (deps.paths as FakePaths).store.get(pathId)!;
+    const reviewedOf = () => path().findLesson(lessonId as never)!.lesson.reviewedByHuman;
 
     await new SetLessonReviewUseCase(deps).execute({ actor: admin, pathId, lessonId, reviewed: true });
     expect(reviewedOf()).toBe(true);
+    expect(path().isPublished).toBe(true);
+    expect(path().courses[0]!.isPublished).toBe(true);
+    expect(path().modules[0]!.isPublished).toBe(true);
 
     await new UpdateLessonUseCase(deps).execute({
       actor: admin,
@@ -246,6 +249,33 @@ describe('الدروس', () => {
       title: 'عنوان معدّل',
     });
     expect(reviewedOf()).toBe(false);
+    expect(path().findLesson(lessonId as never)!.lesson.isPublished).toBe(false);
+    expect(path().modules[0]!.isPublished).toBe(false);
+    expect(path().courses[0]!.isPublished).toBe(false);
+    expect(path().isPublished).toBe(false);
+  });
+
+  it('تعديل درس وسحب مراجعته لا يسحبان الآباء عند وجود درس آخر معتمد في الوحدة', async () => {
+    const { deps, pathId, moduleId } = await seeded();
+    const { lessonId: first } = await new AddLessonUseCase(deps).execute({ actor: admin, pathId, moduleId, ...lessonFields, title: 'أول' });
+    const { lessonId: second } = await new AddLessonUseCase(deps).execute({ actor: admin, pathId, moduleId, ...lessonFields, title: 'ثانٍ' });
+    const path = () => (deps.paths as FakePaths).store.get(pathId)!;
+
+    await new SetLessonReviewUseCase(deps).execute({ actor: admin, pathId, lessonId: first, reviewed: true });
+    expect(path().findLesson(second as never)!.lesson.isPublished).toBe(false);
+
+    await new SetLessonReviewUseCase(deps).execute({ actor: admin, pathId, lessonId: second, reviewed: true });
+    await new UpdateLessonUseCase(deps).execute({ actor: admin, pathId, lessonId: first, ...lessonFields, title: 'معدّل' });
+    expect(path().modules[0]!.isPublished).toBe(true);
+    expect(path().courses[0]!.isPublished).toBe(true);
+    expect(path().isPublished).toBe(true);
+
+    await new SetLessonReviewUseCase(deps).execute({ actor: admin, pathId, lessonId: second, reviewed: false });
+    expect(path().findLesson(second as never)!.lesson.reviewedByHuman).toBe(false);
+    expect(path().findLesson(second as never)!.lesson.isPublished).toBe(false);
+    expect(path().modules[0]!.isPublished).toBe(false);
+    expect(path().courses[0]!.isPublished).toBe(false);
+    expect(path().isPublished).toBe(false);
   });
 
   it('يحرّك الدرس ويحذفه', async () => {

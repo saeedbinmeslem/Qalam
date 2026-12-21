@@ -19,7 +19,7 @@ export interface ModuleProps {
   orderIndex: number;
   /** الدروس المندرجة تحت هذه الوحدة */
   lessons?: Lesson[];
-  /** هل الوحدة معتمدة للنشر؟ الافتراضي: false (كل مستوى يُعتمد بشكل مستقل) */
+  /** هل الوحدة معتمدة للنشر؟ الافتراضي: false (تُدار عبر الاعتماد الهرمي في LearningPath) */
   isPublished?: boolean;
 }
 
@@ -60,6 +60,16 @@ export class Module {
    */
   get lessonsCount(): number {
     return this._lessons.length;
+  }
+
+  /** عدد الدروس المنشورة حاليًا في الوحدة */
+  get publishedLessonsCount(): number {
+    return this._lessons.filter((l) => l.isPublished).length;
+  }
+
+  /** عدد الدروس التي لم تُنشر أو لم تُراجَع بشريًا بعد (المعيار الموحّد للاعتماد) */
+  get pendingLessonsCount(): number {
+    return this._lessons.filter((l) => !l.isPublished || !l.reviewedByHuman).length;
   }
 
   /**
@@ -125,7 +135,7 @@ export class Module {
     });
   }
 
-  /** اعتماد الوحدة للنشر (نسخة جديدة) */
+  /** اعتماد الوحدة وحدها للنشر (نسخة جديدة)؛ للاعتماد الهرمي مع الدروس استخدم withPublishedSubtree أو LearningPath */
   publish(): Module {
     return new Module({
       id: this.id,
@@ -137,7 +147,7 @@ export class Module {
     });
   }
 
-  /** إلغاء اعتماد الوحدة (نسخة جديدة) */
+  /** إلغاء اعتماد الوحدة وحدها (نسخة جديدة)؛ للسحب الهرمي استخدم withPublishedSubtree أو LearningPath */
   unpublish(): Module {
     return new Module({
       id: this.id,
@@ -149,16 +159,48 @@ export class Module {
     });
   }
 
-  /** نسخة مقصورة على الدروس المعتمدة للنشر فقط؛ إن كانت الوحدة غير معتمدة تعيد null */
+  /** نسخة جديدة بضبط حالة النشر للوحدة وكل دروسها (دون المساس بالكائن الأصلي) */
+  withPublishedSubtree(published: boolean): Module {
+    return new Module({
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      orderIndex: this.orderIndex,
+      lessons: this._lessons.map((l) => (published ? l.publish() : l.unpublish())),
+      isPublished: published,
+    });
+  }
+
+  /**
+   * نسخة جديدة بضبط حالة النشر لدرس واحد داخل الوحدة؛
+   * عند الاعتماد تُعتمد الوحدة تلقائيًا، وعند السحب تُسحب فقط إن لم يبقَ فيها درس معتمد
+   * (ولا يتحوّل أب غير معتمد إلى معتمد أثناء السحب).
+   */
+  withLessonPublished(lessonId: LessonId, published: boolean): Module {
+    const index = this.indexOfLesson(lessonId);
+    const lessons = this._lessons.map((l, i) => (i === index ? (published ? l.publish() : l.unpublish()) : l));
+    return new Module({
+      id: this.id,
+      title: this.title,
+      description: this.description,
+      orderIndex: this.orderIndex,
+      lessons,
+      isPublished: published ? true : this.isPublished && lessons.some((l) => l.isPublished),
+    });
+  }
+
+  /** نسخة مقصورة على الدروس المعتمدة للنشر فقط؛ تعيد null إن كانت الوحدة غير معتمدة أو بلا دروس معتمدة */
   toPublishedView(): Module | null {
     if (!this.isPublished) return null;
+    const publishedLessons = this._lessons.filter((l) => l.isPublished);
+    if (publishedLessons.length === 0) return null;
     return new Module({
       id: this.id,
       title: this.title,
       description: this.description,
       orderIndex: this.orderIndex,
       isPublished: this.isPublished,
-      lessons: this._lessons.filter((l) => l.isPublished),
+      lessons: publishedLessons,
     });
   }
 

@@ -23,6 +23,14 @@ import {
   updateCourseAction,
   updateModuleAction,
 } from '../app/admin/actions';
+import {
+  ContainerStatusChip,
+  LessonStatusChip,
+  getApprovalState,
+  unpublishCourseMessage,
+  unpublishLessonMessage,
+  unpublishModuleMessage,
+} from './admin-approval';
 import { Card, Field, ReviewBadge, dangerButton, ghostButton, inputClass, primaryButton } from './admin-ui';
 import { ApproveDialog } from './approve-dialog';
 import { ConfirmSubmit } from './confirm-submit';
@@ -71,32 +79,46 @@ function ModuleCard({
   back: string;
   draftQuizzes: Record<string, number>;
 }) {
-  const pending = module.lessons.filter((l) => !l.reviewedByHuman || !l.isPublished).length;
+  const state = getApprovalState(module);
   const pendingQuizzes = module.lessons.reduce((sum, l) => sum + (draftQuizzes[l.id] ?? 0), 0);
   return (
     <Card
       title={`${module.orderIndex}. ${module.title}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {module.isPublished ? (
-            <span className="chip chip-primary text-xs">الوحدة معتمدة ✓</span>
-          ) : (
-            <span className="chip chip-warn text-xs">الوحدة مسودة</span>
-          )}
-          <MiniForm
-            action={publishModuleAction}
-            fields={{ pathId: path.id, moduleId: module.id, publish: module.isPublished ? 'false' : 'true' }}
-            label={module.isPublished ? 'سحب اعتماد الوحدة' : 'اعتماد الوحدة'}
-            className={module.isPublished ? ghostButton : primaryButton}
-            back={back}
-          />
-          {pending > 0 || pendingQuizzes > 0 ? (
+          <ContainerStatusChip entity={module} />
+          {!state.fullyApproved ? (
             <ApproveDialog
-              action={pending > 0 ? approveLessonsAction : approveQuizzesAction}
+              action={approveLessonsAction}
               fields={{ pathId: path.id, moduleId: module.id, returnTo: back }}
-              mode={pending > 0 ? 'lessons' : 'quizzes'}
+              mode="lessons"
               scope="الوحدة"
-              pendingLessons={pending}
+              triggerLabel="اعتماد الوحدة"
+              pathTitle={path.title}
+              totalLessons={state.total}
+              pendingLessons={state.pending}
+              pendingQuizzes={pendingQuizzes}
+              className={primaryButton}
+            />
+          ) : null}
+          {module.isPublished ? (
+            <form action={publishModuleAction}>
+              <input type="hidden" name="pathId" value={path.id} />
+              <input type="hidden" name="moduleId" value={module.id} />
+              <input type="hidden" name="publish" value="false" />
+              <input type="hidden" name="returnTo" value={back} />
+              <ConfirmSubmit message={unpublishModuleMessage(module)} className={ghostButton}>
+                سحب اعتماد الوحدة
+              </ConfirmSubmit>
+            </form>
+          ) : null}
+          {state.fullyApproved && pendingQuizzes > 0 ? (
+            <ApproveDialog
+              action={approveQuizzesAction}
+              fields={{ pathId: path.id, moduleId: module.id, returnTo: back }}
+              mode="quizzes"
+              scope="الوحدة"
+              pendingLessons={0}
               pendingQuizzes={pendingQuizzes}
               className={ghostButton}
             />
@@ -121,15 +143,11 @@ function ModuleCard({
                 className="hidden aspect-video w-full rounded-sm md:block"
               />
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Link href={`/admin/paths/${path.id}/lessons/${lesson.id}`} className="font-medium text-on-surface hover:underline">
                     {index + 1}. {lesson.title}
                   </Link>
-                  {lesson.isPublished ? (
-                    <span className="chip chip-primary text-xs">معتمد ✓</span>
-                  ) : (
-                    <span className="chip chip-warn text-xs">مسودة</span>
-                  )}
+                  <LessonStatusChip lesson={lesson} />
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
                   <span dir="ltr">
@@ -146,22 +164,26 @@ function ModuleCard({
                 <Link href={`/admin/paths/${path.id}/lessons/${lesson.id}`} className={ghostButton}>
                   تعديل ومراجعة
                 </Link>
-                {lesson.isPublished ? (
-                  <MiniForm
-                    action={publishLessonAction}
-                    fields={{ pathId: path.id, lessonId: lesson.id, publish: 'false' }}
-                    label="سحب الاعتماد"
-                    back={back}
-                  />
-                ) : (
+                {!lesson.isPublished || !lesson.reviewedByHuman ? (
                   <MiniForm
                     action={publishLessonAction}
                     fields={{ pathId: path.id, lessonId: lesson.id, publish: 'true' }}
-                    label="اعتماد الدرس"
+                    label="اعتماد ونشر"
                     className={primaryButton}
                     back={back}
                   />
-                )}
+                ) : null}
+                {lesson.isPublished ? (
+                  <form action={publishLessonAction}>
+                    <input type="hidden" name="pathId" value={path.id} />
+                    <input type="hidden" name="lessonId" value={lesson.id} />
+                    <input type="hidden" name="publish" value="false" />
+                    <input type="hidden" name="returnTo" value={back} />
+                    <ConfirmSubmit message={unpublishLessonMessage(lesson.title)} className={ghostButton}>
+                      سحب النشر
+                    </ConfirmSubmit>
+                  </form>
+                ) : null}
                 <form action={deleteLessonAction}>
                   <input type="hidden" name="pathId" value={path.id} />
                   <input type="hidden" name="lessonId" value={lesson.id} />
@@ -231,47 +253,61 @@ export function CourseSection({
   draftQuizzes: Record<string, number>;
 }) {
   const back = `/admin/paths/${path.id}/courses/${course.id}`;
-  const pending = course.modules.flatMap((m) => m.lessons).filter((l) => !l.reviewedByHuman || !l.isPublished).length;
+  const state = getApprovalState(course);
   const pendingQuizzes = Object.values(draftQuizzes).reduce((sum, n) => sum + n, 0);
   return (
     <section className="card-outlined p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h4 className="font-display text-lg font-bold text-on-surface">
               {course.orderIndex}. {course.title}
             </h4>
-            {course.isPublished ? (
-              <span className="chip chip-primary">معتمد للنشر ✓</span>
-            ) : (
-              <span className="chip chip-warn">مسودة (غير معتمد)</span>
-            )}
+            <ContainerStatusChip entity={course} />
           </div>
           <p className="mt-1 text-xs text-on-surface-variant">
             {course.modules.length} وحدة · {course.lessonsCount} درس · {formatDuration(course.totalDurationSeconds)}
+            {state.pending > 0 ? ` · ${state.pending} بانتظار الاعتماد` : course.lessonsCount > 0 ? ' · كل الدروس معتمدة' : ''}
           </p>
           {course.description ? <p className="mt-1 text-sm text-on-surface-variant">{course.description}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <MiniForm
-            action={publishCourseAction}
-            fields={{ pathId: path.id, courseId: course.id, publish: course.isPublished ? 'false' : 'true' }}
-            label={course.isPublished ? 'سحب اعتماد الكورس' : 'اعتماد الكورس للنشر'}
-            className={course.isPublished ? ghostButton : primaryButton}
-            back={back}
-          />
-          {pending > 0 || pendingQuizzes > 0 ? (
+          {!state.fullyApproved ? (
             <ApproveDialog
-              action={pending > 0 ? approveLessonsAction : approveQuizzesAction}
+              action={approveLessonsAction}
               fields={{ pathId: path.id, courseId: course.id, returnTo: back }}
-              mode={pending > 0 ? 'lessons' : 'quizzes'}
+              mode="lessons"
               scope="الكورس"
-              pendingLessons={pending}
+              triggerLabel="اعتماد الكورس للنشر"
+              pathTitle={path.title}
+              modulesCount={course.modules.length}
+              totalLessons={course.lessonsCount}
+              pendingLessons={state.pending}
+              pendingQuizzes={pendingQuizzes}
+              className={primaryButton}
+            />
+          ) : null}
+          {course.isPublished ? (
+            <form action={publishCourseAction}>
+              <input type="hidden" name="pathId" value={path.id} />
+              <input type="hidden" name="courseId" value={course.id} />
+              <input type="hidden" name="publish" value="false" />
+              <input type="hidden" name="returnTo" value={back} />
+              <ConfirmSubmit message={unpublishCourseMessage(course)} className={ghostButton}>
+                سحب اعتماد الكورس
+              </ConfirmSubmit>
+            </form>
+          ) : null}
+          {state.fullyApproved && pendingQuizzes > 0 ? (
+            <ApproveDialog
+              action={approveQuizzesAction}
+              fields={{ pathId: path.id, courseId: course.id, returnTo: back }}
+              mode="quizzes"
+              scope="الكورس"
+              pendingLessons={0}
               pendingQuizzes={pendingQuizzes}
               className={ghostButton}
             />
-          ) : course.lessonsCount > 0 ? (
-            <span className="chip chip-primary">كل الدروس معتمدة</span>
           ) : null}
           <MiniForm action={moveCourseAction} fields={{ pathId: path.id, courseId: course.id, direction: 'up' }} label="▲" title="تقديم الكورس" back={back} />
           <MiniForm action={moveCourseAction} fields={{ pathId: path.id, courseId: course.id, direction: 'down' }} label="▼" title="تأخير الكورس" back={back} />

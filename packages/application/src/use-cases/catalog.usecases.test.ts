@@ -55,7 +55,7 @@ const p2 = pathOf('p2', 'بايثون', [{ id: 'c', title: 'المتغيرات',
 const paths: PathRepositoryPort = {
   save: async () => {},
   delete: async () => {},
-  findById: async () => null,
+  findById: async (id) => [p1, p2].find((p) => p.id === id) ?? null,
   findBySubject: async () => [],
   findAll: async () => [p1, p2],
 };
@@ -135,6 +135,11 @@ describe('GetConceptDetailUseCase (صفحة المفهوم)', () => {
 
   it('null لمفهوم غير موجود', async () => {
     expect(await new GetConceptDetailUseCase(repo(null), paths).execute({ conceptId: ram.id })).toBeNull();
+  });
+
+  it('null لمفهوم يتبع مسارًا غير منشور أو محجوبًا خلف مستودع منشور فقط', async () => {
+    const emptyPaths: PathRepositoryPort = { ...paths, findById: async () => null };
+    expect(await new GetConceptDetailUseCase(repo(ram), emptyPaths).execute({ conceptId: ram.id })).toBeNull();
   });
 });
 

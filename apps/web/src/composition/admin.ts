@@ -146,9 +146,9 @@ function buildUploadSigner(): CloudinaryUploadSigner {
   });
 }
 
-/** زر «لخّص الدرس» للمتعلم: يكتب الملخص المخزَّن مؤقتًا فيحتاج مستودعًا بصلاحية الخدمة (على الخادم فقط) */
+/** زر «لخّص الدرس» للمتعلم: يكتب الملخص المخزَّن مؤقتًا فيحتاج مستودعًا بصلاحية الخدمة (على الخادم فقط)، ويتحقق من نشر الدرس قبل التلخيص */
 export async function getLessonSummarizer(): Promise<SummarizeLessonUseCase> {
-  return new SummarizeLessonUseCase(await buildDeps());
+  return new SummarizeLessonUseCase(await buildDeps(), { onlyPublished: true });
 }
 
 export interface AdminContainer {

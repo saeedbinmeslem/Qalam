@@ -8,6 +8,11 @@ import { BackLink } from '../../../../../../components/back-link';
 import { createLessonId, createPathId, formatTimecode } from '@qalam/domain';
 import { notFound } from 'next/navigation';
 import {
+  LessonStatusChip,
+  revokeReviewMessage,
+  unpublishLessonMessage,
+} from '../../../../../../components/admin-approval';
+import {
   Card,
   ErrorBanner,
   Field,
@@ -64,21 +69,32 @@ export default async function AdminLessonPage({
           </BackLink>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="mt-1 font-display text-headline text-on-surface">{lesson.title}</h1>
-            <span className={lesson.isPublished ? 'chip chip-primary' : 'chip chip-warn'}>
-              {lesson.isPublished ? 'معتمد للنشر ✓' : 'مسودة'}
-            </span>
+            <LessonStatusChip lesson={lesson} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <form action={publishLessonAction}>
-            <input type="hidden" name="pathId" value={pathId} />
-            <input type="hidden" name="lessonId" value={lessonId} />
-            <input type="hidden" name="returnTo" value={here} />
-            <input type="hidden" name="publish" value={lesson.isPublished ? 'false' : 'true'} />
-            <button type="submit" className={lesson.isPublished ? ghostButton : primaryButton}>
-              {lesson.isPublished ? 'سحب الاعتماد للنشر' : 'اعتماد الدرس للنشر'}
-            </button>
-          </form>
+          {!lesson.isPublished || !lesson.reviewedByHuman ? (
+            <form action={publishLessonAction}>
+              <input type="hidden" name="pathId" value={pathId} />
+              <input type="hidden" name="lessonId" value={lessonId} />
+              <input type="hidden" name="returnTo" value={here} />
+              <input type="hidden" name="publish" value="true" />
+              <button type="submit" className={primaryButton}>
+                اعتماد ونشر الدرس
+              </button>
+            </form>
+          ) : null}
+          {lesson.isPublished ? (
+            <form action={publishLessonAction}>
+              <input type="hidden" name="pathId" value={pathId} />
+              <input type="hidden" name="lessonId" value={lessonId} />
+              <input type="hidden" name="returnTo" value={here} />
+              <input type="hidden" name="publish" value="false" />
+              <ConfirmSubmit message={unpublishLessonMessage(lesson.title)} className={ghostButton}>
+                سحب نشر الدرس
+              </ConfirmSubmit>
+            </form>
+          ) : null}
         </div>
       </div>
 
@@ -90,18 +106,24 @@ export default async function AdminLessonPage({
               الحالة الحالية: <ReviewBadge reviewed={lesson.reviewedByHuman} />
             </p>
             <p className="mb-4 text-sm text-on-surface-variant">
-              المقطع {formatTimecode(lesson.segment.startSeconds)}–{formatTimecode(lesson.segment.endSeconds)}. شاهده
-              وتحقق من الصحة والوضوح ومناسبة المستوى وجودة الصوت واللغة، ثم اعتمده.
+              المقطع {formatTimecode(lesson.segment.startSeconds)}–{formatTimecode(lesson.segment.endSeconds)}. سحب نشر
+              الدرس مؤقتًا لا يمحو سجل المراجعة البشرية، بينما تعديل المحتوى أو الملخص يسحب النشر ووسم المراجعة معًا.
             </p>
-            <form action={setLessonReviewAction}>
-              <input type="hidden" name="pathId" value={pathId} />
-              <input type="hidden" name="lessonId" value={lessonId} />
-              <input type="hidden" name="returnTo" value={here} />
-              <input type="hidden" name="reviewed" value={lesson.reviewedByHuman ? 'false' : 'true'} />
-              <button type="submit" className={lesson.reviewedByHuman ? ghostButton : primaryButton}>
-                {lesson.reviewedByHuman ? 'سحب الاعتماد' : 'شاهدت المقطع وأعتمد الدرس'}
-              </button>
-            </form>
+            {lesson.reviewedByHuman ? (
+              <form action={setLessonReviewAction}>
+                <input type="hidden" name="pathId" value={pathId} />
+                <input type="hidden" name="lessonId" value={lessonId} />
+                <input type="hidden" name="returnTo" value={here} />
+                <input type="hidden" name="reviewed" value="false" />
+                <ConfirmSubmit message={revokeReviewMessage(lesson.title)} className={ghostButton}>
+                  سحب وسم المراجعة
+                </ConfirmSubmit>
+              </form>
+            ) : (
+              <p className="text-xs text-on-surface-variant">
+                شاهد المقطع وتحقق من جودته ثم اضغط «اعتماد ونشر الدرس» في أعلى الصفحة لمنح المراجعة والنشر معًا.
+              </p>
+            )}
           </Card>
           <Card title="ملاحظات المصدر">
             <p className="mb-3 text-sm text-on-surface-variant">
@@ -140,7 +162,7 @@ export default async function AdminLessonPage({
             <SaveButton className={primaryButton}>
               حفظ التعديلات
             </SaveButton>
-            <p className="text-xs text-on-surface-variant">أي تعديل على المحتوى يسحب اعتماد المراجعة ليُراجَع من جديد.</p>
+            <p className="text-xs text-on-surface-variant">أي تعديل على المحتوى يسحب النشر ووسم المراجعة معًا ليُراجَع الدرس من جديد.</p>
           </form>
         </Card>
       </div>

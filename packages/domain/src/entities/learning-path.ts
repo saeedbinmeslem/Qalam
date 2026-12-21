@@ -30,7 +30,7 @@ export interface LearningPathProps {
   courses?: Course[];
   createdAt?: Date;
   updatedAt?: Date;
-  /** هل المسار معتمد للنشر للمتعلمين؟ الافتراضي: false (كل مستوى يُعتمد بشكل مستقل) */
+  /** هل المسار معتمد للنشر للمتعلمين؟ الافتراضي: false (تُدار عبر الاعتماد الهرمي *Tree) */
   isPublished?: boolean;
 }
 
@@ -199,22 +199,105 @@ export class LearningPath {
     });
   }
 
-  /** اعتماد المسار للنشر (نسخة جديدة) */
+  /** اعتماد المسار وحده للنشر (نسخة جديدة)؛ للاعتماد الهرمي الكامل استخدم publishPathTree */
   publish(): LearningPath {
     return new LearningPath({ ...this.toProps(), isPublished: true });
   }
 
-  /** إلغاء اعتماد المسار (نسخة جديدة) */
+  /** إلغاء اعتماد المسار وحده (نسخة جديدة)؛ للسحب الهرمي الكامل استخدم unpublishPathTree */
   unpublish(): LearningPath {
     return new LearningPath({ ...this.toProps(), isPublished: false });
   }
 
-  /** نسخة مقصورة على الكورسات والوحدات والدروس المعتمدة للنشر فقط؛ إن كان المسار غير معتمد يعيد null */
+  /** اعتماد المسار بكل كورساته ووحداته ودروسه (نسخة جديدة) */
+  publishPathTree(): LearningPath {
+    return this.withSubtreePublished(true);
+  }
+
+  /** سحب اعتماد المسار وكل كورساته ووحداته ودروسه (نسخة جديدة) */
+  unpublishPathTree(): LearningPath {
+    return this.withSubtreePublished(false);
+  }
+
+  /** اعتماد كورس بكل وحداته ودروسه مع اعتماد المسار (دون المساس ببقية الكورسات) */
+  publishCourseTree(courseId: CourseId): LearningPath {
+    return this.updateCourseTree(courseId, true);
+  }
+
+  /** سحب اعتماد كورس بكل وحداته ودروسه؛ يُسحب المسار فقط إن خلا من كورسات معتمدة */
+  unpublishCourseTree(courseId: CourseId): LearningPath {
+    return this.updateCourseTree(courseId, false);
+  }
+
+  /** اعتماد وحدة وكل دروسها مع اعتماد كورسها ومسارها (دون المساس بالإخوة) */
+  publishModuleTree(moduleId: ModuleId): LearningPath {
+    return this.updateModuleTree(moduleId, true);
+  }
+
+  /** سحب اعتماد وحدة وكل دروسها؛ يُسحب الكورس ثم المسار فقط إن خلوَا من أبناء معتمدين */
+  unpublishModuleTree(moduleId: ModuleId): LearningPath {
+    return this.updateModuleTree(moduleId, false);
+  }
+
+  /** اعتماد درس مع اعتماد وحدته وكورسه ومساره (دون المساس بالإخوة) */
+  publishLessonTree(lessonId: LessonId): LearningPath {
+    return this.updateLessonTree(lessonId, true);
+  }
+
+  /** سحب اعتماد درس؛ تُسحب الوحدة ثم الكورس ثم المسار فقط إن خلوَا من أبناء معتمدين */
+  unpublishLessonTree(lessonId: LessonId): LearningPath {
+    return this.updateLessonTree(lessonId, false);
+  }
+
+  private withSubtreePublished(published: boolean): LearningPath {
+    return new LearningPath({
+      ...this.toProps(),
+      courses: this._courses.map((c) => c.withPublishedSubtree(published)),
+      isPublished: published,
+    });
+  }
+
+  private updateCourseTree(courseId: CourseId, published: boolean): LearningPath {
+    const index = this.indexOfCourse(courseId);
+    const courses = this._courses.map((c, i) => (i === index ? c.withPublishedSubtree(published) : c));
+    return this.withCoursesAndPublished(courses, published);
+  }
+
+  private updateModuleTree(moduleId: ModuleId, published: boolean): LearningPath {
+    const course = this.requireCourseOf(moduleId);
+    const courseIndex = this.indexOfCourse(course.id);
+    const courses = this._courses.map((c, i) =>
+      i === courseIndex ? c.withModulePublishedTree(moduleId, published) : c,
+    );
+    return this.withCoursesAndPublished(courses, published);
+  }
+
+  private updateLessonTree(lessonId: LessonId, published: boolean): LearningPath {
+    const found = this.findLesson(lessonId);
+    if (!found) throw new Error(`الدرس ${lessonId} غير موجود في هذا المسار`);
+    const courseIndex = this.indexOfCourse(found.course.id);
+    const courses = this._courses.map((c, i) =>
+      i === courseIndex ? c.withLessonPublishedTree(lessonId, published) : c,
+    );
+    return this.withCoursesAndPublished(courses, published);
+  }
+
+  private withCoursesAndPublished(courses: Course[], published: boolean): LearningPath {
+    return new LearningPath({
+      ...this.toProps(),
+      courses,
+      isPublished: published ? true : this.isPublished && courses.some((c) => c.isPublished),
+    });
+  }
+
+  /** نسخة مقصورة على الكورسات المعتمدة التي تضم دروسًا معتمدة فقط؛ تعيد null إن كان المسار غير معتمد أو فارغًا */
   toPublishedView(): LearningPath | null {
     if (!this.isPublished) return null;
     const publishedCourses = this._courses
       .map((c) => c.toPublishedView())
       .filter((c): c is Course => c !== null);
+    if (publishedCourses.length === 0) return null;
+    if (publishedCourses.length === 0) return null;
     return new LearningPath({
       id: this.id,
       title: this.title,

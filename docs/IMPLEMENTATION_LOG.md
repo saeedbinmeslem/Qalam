@@ -693,3 +693,101 @@ Qalam/
 - **بلا هجرة:** تخزين التقدم أثناء العمل في عمود `message` بصيغة `@@progress:12/80` داخل `SupabaseBackgroundJobRepository` فقط، وتحل رسالة النتيجة محله عند الانتهاء.
 - **الواجهة:** `background-jobs.tsx` يعرض شريطًا ونسبة مئوية و«12 من 80» في شريط العمليات وتحت زر الإكمال/الجلب (`ProgressBar`، و`/api/admin/jobs` يعيد `progress`). العمليات التي لا يُعرف حجمها (استيراد قائمة، ترجمة العناوين) تبقى بمؤشر دوّار بلا نسبة.
 - **الاختبارات:** 335 ناجحة، tsc وESLint نظيفان. لم تُعاين الواجهة في المتصفح (تتطلب دخولًا).
+
+## الخطوة 28: كتابة وثائق المتطلبات (16 PRD) في `docs/prds/` (2026-12-21)
+- أُنشئ مجلد `docs/prds/` يضم فهرسًا (`README.md`) و**16 وثيقة PRD مستقلة** جاهزة للتنفيذ كلٌّ منها في محادثة مستقلة، تغطي:
+  - نظام الاعتماد والنشر (`01` الاعتماد الهرمي للأعلى وللأسفل بلا مساس بالإخوة، `02` منع عرض الحاويات الفارغة، `03` توحيد أزرار الاعتماد والمراجعة والعدّادات، `04` إغلاق تسرب المسودات عبر `PublishedPathRepository`).
+  - منطق التقييم والتقدم (`05` توحيد `QUIZ_PASS_PERCENT`، `06` ربط الإكمال بالإتقان وعرض قرار الوكيل في `/quiz`، `07` حفظ محاولات الاختبار في الخادم بدل الرابط).
+  - تجربة المستخدم والتنقل (`08` تبسيط التنقل ومركز «اليوم»، `09` غرفة الدرس المنقسمة، `10` التشخيصي خطوة بخطوة + «لا أعرف» + الوقت الموفَّر، `11` تحديث نص الدخول القديم في `/dashboard`).
+  - الذكاء والوكيل الاستباقي (`12` YouTube IFrame API والطوابع الزمنية، `13` «اسأل قلم» الحواري، `14` المراجعة المتباعدة في «خطة اليوم» وكشف الانقطاع وتذكيرات Resend).
+  - المسابقة وإثبات الأثر (`15` `services/evaluator` MVP + Monaco، `16` لوحة قياس الأثر `/admin/impact`).
+- **ملاحظة:** توثيق فقط — لم يُعدَّل أي كود مصدري ولم تُعد الاختبارات.
+
+## الخطوة 29: تنفيذ PRD-01 — الاعتماد الهرمي للمحتوى (Cascade Up + Cascade Down بلا مساس بالإخوة) (2026-12-21)
+- **Domain (نقي وغير قابل للتعديل):**
+  - `packages/domain/src/entities/module.ts`: إضافة `withPublishedSubtree(published)` و`withLessonPublished(lessonId, published)` (اعتماد الدرس يعتمد الوحدة، والسحب يسحبها فقط إن خلت من دروس معتمدة ولا يحوّل أبًا غير معتمد إلى معتمد).
+  - `packages/domain/src/entities/course.ts`: إضافة `withPublishedSubtree(published)` و`withModulePublishedTree(moduleId, published)` و`withLessonPublishedTree(lessonId, published)` دون المساس بالوحدات أو الدروس الأخرى.
+  - `packages/domain/src/entities/learning-path.ts`: إضافة `publishPathTree` / `unpublishPathTree`، و`publishCourseTree` / `unpublishCourseTree`، و`publishModuleTree` / `unpublishModuleTree`، و`publishLessonTree` / `unpublishLessonTree` مع الإبقاء على `publish()`/`unpublish()` الفرديتين وتحديث التعليقات التوضيحية.
+  - `packages/domain/src/entities/lesson.ts`: فحص التعليقات والسلوك فقط دون تعديل؛ الاعتماد يضبط `reviewedByHuman: true` والسحب يبقى مفوّضًا لـ `Lesson.unpublish()` تمهيدًا لفصلها في PRD-03.
+- **Application:**
+  - `packages/application/src/use-cases/admin/admin-publish.usecases.ts`: تحويل `PublishPathUseCase` و`PublishCourseUseCase` و`PublishModuleUseCase` و`PublishLessonUseCase` لاستدعاء دوال `*Tree` الهرمية، مع إزالة استيراد `createPathId` غير المستخدم وتحديث التوثيق.
+  - `packages/application/src/use-cases/admin/admin-lessons.usecases.ts`:
+    - `SetLessonReviewUseCase`: يستدعي `publishLessonTree` عند `reviewed: true` و`unpublishLessonTree` عند `reviewed: false`.
+    - `ApproveLessonsUseCase`: يستدعي `publishCourseTree` أو `publishModuleTree`، ويحفظ أيضًا إن كان أحد الآباء (الوحدة/الكورس/المسار) مسودة حتى لو كانت الدروس معتمدة ومراجعة سابقًا (`approved: 0`).
+    - `UpdateLessonUseCase`: عند تعديل درس كان منشورًا سابقًا يسحب اعتماده وآباءه الفارغة عبر `unpublishLessonTree`.
+- **قرارات القسم 5 (مُطبَّقة حسب توصية الوثيقة وبانتظار تأكيد المالك إن فضّل غيرها):**
+  - سحب الأب تلقائيًا عند فراغه من كل الأبناء المعتمدين.
+  - تطبيق السحب الهرمي في `UpdateLessonUseCase` عندما يكون الدرس المعدَّل منشورًا سابقًا (مع بقاء الآباء منشورة إن بقي فيها أخ معتمد).
+- **بلا تغيير في قاعدة البيانات أو واجهة `apps/web`** (تستدعي `admin/actions.ts` حالات الاستخدام نفسها).
+- **الاختبارات:** تحديث وتوسيع `packages/domain/src/entities/publishing.test.ts` (16 اختبارًا)، و`packages/application/src/use-cases/admin/admin-publish.usecases.test.ts` (4 اختبارات بشجرة متعددة الكورسات والوحدات والدروس)، و`packages/application/src/use-cases/admin/admin.usecases.test.ts`، و`packages/application/src/use-cases/admin/admin-quiz.usecases.test.ts`.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npm test`: ✅ 59 ملفًا، 365 اختبارًا ناجحًا.
+  - `npm run lint`: ⚠️ كل الملفات المعدَّلة نظيفة تمامًا؛ فشل `eslint .` بسبب 3 أخطاء سابقة غير مرتبطة في `packages/domain/src/services/student-achievements.ts` (`dayDiff` غير مستخدمة، و`runningLessons` بـ `let` وغير مستخدمة) ولم تُعدَّل لأنها خارج نطاق PRD-01.
+  - لم يُجرَّب التحقق اليدوي في المتصفح داخل `/admin` و`/paths`.
+
+## الخطوة 30: تنفيذ PRD-02 — منع ظهور الحاويات الفارغة للمتعلم عبر `toPublishedView()` (2026-12-21)
+- **Domain:**
+  - `packages/domain/src/entities/module.ts`: `Module.toPublishedView()` يعيد `null` إن كانت الوحدة غير معتمدة أو لم يبقَ فيها أي درس معتمد (`publishedLessons.length === 0`).
+  - `packages/domain/src/entities/course.ts`: `Course.toPublishedView()` يعيد `null` إن كان الكورس غير معتمد أو لم تبقَ فيه أي وحدة معتمدة بدروس معتمدة (`publishedModules.length === 0`).
+  - `packages/domain/src/entities/learning-path.ts`: `LearningPath.toPublishedView()` يعيد `null` إن كان المسار غير معتمد أو لم يبقَ فيه أي كورس معتمد بوحدات ودروس معتمدة (`publishedCourses.length === 0`).
+- **الأثر:** تبقى لوحة التحكم (`/admin`) دون أي تغيير لأنها تستخدم `{ onlyPublished: false }` ولا تستدعي `toPublishedView()`، بينما تستبعد كل مستدعيات واجهة المتعلم (`ListLearningPathsUseCase`, `GetLearningPathUseCase`, `GetLessonUseCase`, `SearchLessonLibraryUseCase`, `GetConceptMapUseCase`, `GetConceptDetailUseCase`, `GetLearnerDashboardUseCase`) القيم `null` بأمان.
+- **الاختبارات:**
+  - `packages/domain/src/entities/publishing.test.ts` (17 اختبارًا): تحديث الحالات القديمة وإضافة اختبارات لإرجاع `null` للوحدة والكورس والمسار الفارغين وإخفاء الحاوية الفارغة مع إبقاء غير الفارغة.
+  - `packages/application/src/use-cases/get-learning-path.usecase.test.ts`: التحقق من إخفاء الكورس الفارغ والمسودة وإبقاء الكورس غير الفارغ، ورمي خطأ «غير موجود» إن فرغ المسار تمامًا مع `{ onlyPublished: true }`.
+  - `packages/application/src/use-cases/list-learning-paths.usecase.test.ts`: التحقق من تصفية المسار المسودة والمسار المعتمد الفارغ في `{ onlyPublished: true }` مع إظهار كل المسارات في `{ onlyPublished: false }`.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - ESLint على الملفات المعدَّلة الستة: ✅ نظيف بلا أخطاء (تبقى أخطاء `eslint .` الثلاثة السابقة في `student-achievements.ts` خارج النطاق).
+  - `npm test`: ✅ 59 ملفًا، 366 اختبارًا ناجحًا.
+
+## الخطوة 31: تنفيذ PRD-03 — توحيد تجربة الاعتماد والمراجعة البشرية في لوحة التحكم (2026-12-21)
+- **Domain:**
+  - `packages/domain/src/entities/lesson.ts`: فصل معنى `isPublished` عن `reviewedByHuman`؛ `Lesson.unpublish()` يضبط `{ isPublished: false }` فقط دون مسح سجل المراجعة البشرية، بينما `Lesson.publish()` يبقى يضبط `{ isPublished: true, reviewedByHuman: true }`.
+  - `packages/domain/src/entities/module.ts` و`packages/domain/src/entities/course.ts`: إضافة العدّادين الموحّدين `publishedLessonsCount` و`pendingLessonsCount` (`!l.isPublished || !l.reviewedByHuman`) مصدرًا واحدًا للحقيقة.
+- **Application:**
+  - `packages/application/src/use-cases/admin/admin-lessons.usecases.ts`:
+    - `SetLessonReviewUseCase`: عند `reviewed: false` يمسح `reviewedByHuman: false` و`isPublished: false` صراحةً ثم يسحب الآباء الفارغة عبر `unpublishLessonTree` إن كان الدرس منشورًا سابقًا (مع بقاء `UpdateLessonUseCase` يسقطهما معًا عند تعديل المحتوى).
+    - `ApproveLessonsUseCase`: يعيد استخدام `course.pendingLessonsCount` و`module.pendingLessonsCount`.
+- **Presentation (`apps/web`):**
+  - جديد `apps/web/src/components/admin-approval.tsx`: مساعدات موحّدة (`getApprovalState`, `ContainerStatusChip`, `LessonStatusChip`, ورسائل تأكيد السحب الهرمي للكورس والوحدة والدرس والمراجعة).
+  - `apps/web/src/components/approve-dialog.tsx`: إضافة `triggerLabel` و`pathTitle` و`modulesCount` و`totalLessons` وتوضيح الأثر الهرمي الكامل (الأبناء + الآباء + عدم تأثر الإخوة + ملاحظة الحاوية الفارغة) واستخدام `useId()` لمعرّف `aria-labelledby` فريد.
+  - `apps/web/src/components/admin-course.tsx`: توحيد `CourseSection` و`ModuleCard` إلى زر اعتماد واحد (`ApproveDialog` ← `approveLessonsAction` مع خيار الاختبارات)، مع `ConfirmSubmit` عند سحب اعتماد الكورس/الوحدة/الدرس وزر «اعتماد الاختبارات (N)» فقط حين يكتمل اعتماد الدروس وتبقى مسودات أسئلة.
+  - `apps/web/src/app/admin/paths/[pathId]/page.tsx`: فصل رابط الدخول عن شريط الإجراءات في بطاقة الكورس (`<article>`), إضافة زر اعتماد/سحب اعتماد مباشر (مع جلب `countDraftQuestions` لكل كورس بالتوازي), وتوحيد العدّاد والشارات (`معتمد ✓` / `معتمد جزئيًا: X من Y درس` / `مسودة` / `معتمد (بلا دروس)`).
+  - `apps/web/src/app/admin/paths/[pathId]/lessons/[lessonId]/page.tsx`: توحيد الرأس إلى «اعتماد ونشر الدرس» / «سحب نشر الدرس» (مع `ConfirmSubmit`)، وإزالة زر الاعتماد المكرّر من بطاقة «المراجعة البشرية» مع إبقاء «سحب وسم المراجعة» فقط عند وجود الوسم وتوضيح أن سحب النشر لا يمحو سجل المراجعة.
+- **الاختبارات:**
+  - `packages/domain/src/entities/lesson.test.ts` (4 اختبارات): التحقق من أن `publish()` يضبط الاثنين و`unpublish()` يحفظ `reviewedByHuman`.
+  - `packages/domain/src/entities/publishing.test.ts` (18 اختبارًا): التحقق من بقاء `reviewedByHuman` بعد السحب الهرمي ودقة `publishedLessonsCount`/`pendingLessonsCount`.
+  - `packages/application/src/use-cases/admin/admin-publish.usecases.test.ts`: التحقق من حفظ `reviewedByHuman` بعد `PublishLessonUseCase(false)`.
+  - `packages/application/src/use-cases/admin/admin.usecases.test.ts`: التحقق من أن `SetLessonReviewUseCase(false)` يمسح `reviewedByHuman` و`isPublished` صراحةً.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npx eslint` على الملفات المعدَّلة والمنشأة (13 ملفًا): ✅ نظيف بلا أخطاء (تبقى أخطاء `eslint .` الثلاثة السابقة خارج النطاق في `student-achievements.ts`).
+  - `npm test`: ✅ 59 ملفًا، 368 اختبارًا ناجحًا.
+  - لم تُعاين صفحات `/admin` بصريًا في المتصفح (تتطلب دخول مدير).
+
+## الخطوة 32: تنفيذ PRD-04 — إغلاق تسرّب المسودات وغير المعتمد إلى واجهة المتعلم عبر `PublishedPathRepository` (2026-12-21)
+- **Infrastructure:**
+  - جديد `packages/infrastructure/src/persistence/published-path.repository.ts`: Decorator للقراءة فقط يطبّق `PathRepositoryPort` ويصفّي مخرجات `findById` و`findAll` و`findBySubject` عبر `toPublishedView()` (فلا تظهر المسودات ولا الحاويات الفارغة)، ويرمي خطأً صريحًا عند استدعاء `save` أو `saveLesson` أو `delete` دون لمس المستودع الداخلي.
+  - تصديره من `packages/infrastructure/src/index.ts`.
+- **Application:**
+  - `packages/application/src/use-cases/admin/admin-study-guide.usecases.ts`: إضافة `SummarizeLessonOptions` (`onlyPublished?: boolean`) إلى `SummarizeLessonUseCase` للتحقق من أن الدرس ومساره وكورسه ووحدته منشورة عبر `toPublishedView()` قبل التوليد والحفظ، مع الإبقاء على `path` الخام عند `persistLesson` كي لا تضيع المسودات الشقيقة في حالة بديل `save`.
+  - `packages/application/src/use-cases/catalog.usecases.ts`: تعديل `GetConceptDetailUseCase` ليعيد `null` عندما يعيد `toPublishedView()` قيمة `null` (بدل التحقق السابق `if (rawPath && !rawPath.isPublished)` الذي كان سيتجاوز المنع بعد تمرير `PublishedPathRepository` لأن المستودع يعيد `null` للمسار غير المنشور).
+- **Presentation / Composition Root (`apps/web`):**
+  - `apps/web/src/composition/container.ts`: إنشاء `const publishedPaths = new PublishedPathRepository(paths);` مرة واحدة داخل `assemble(...)` وتمريره لكل حالات استخدام واجهة المتعلم (`planDeps`, `diagnosticDeps`, `learningAgent`, `askLesson`, `getPathProgress`, `getLearningPath`, `getLesson`, `listLearningPaths`, `searchLessonLibrary`, `getConceptMap`, `getConceptDetail`, `getLearnerDashboard`, `getStudentAchievements`) مع بقاء `apps/web/src/composition/admin.ts` يستخدم المستودع الخام للوحة التحكم.
+  - `apps/web/src/composition/admin.ts`: تمرير `{ onlyPublished: true }` في `getLessonSummarizer()`.
+- **التحقق من الحالات الحدية:**
+  - `/plan`: عند سحب اعتماد مسار اختاره المتعلم مسبقًا يعيد `GetPersonalPlanUseCase` قيمة `null` وتعرض الصفحة حالة فارغة لطيفة تدعو لإعادة البدء عبر `/start` بلا خطأ غير مُلتقط؛ و`GetPathProgressUseCase` يحسب النسبة من الدروس المنشورة فقط.
+  - `/paths/[pathId]` و`/paths/[pathId]/lessons/[lessonId]` و`/paths/[pathId]/diagnostic` و`/concepts/[conceptId]`: تستدعي `notFound()` عند غياب/عدم نشر العنصر، و`summarizeLessonAction` يلتقط `NotFoundError('الدرس')` ويعرض رسالة الخطأ بأمان.
+- **الاختبارات:**
+  - جديد `packages/infrastructure/src/persistence/published-path.repository.test.ts` (4 اختبارات): مسار مسودة، مسار معتمد بكورسات/وحدات/دروس مسودة وحاويات فارغة، رفض `save`/`saveLesson`/`delete` دون استدعاء المستودع الداخلي، وحماية `GetPathProgressUseCase` (100% بعد إكمال المنشور فقط) و`AskLessonUseCase` من الدروس المسودة.
+  - `packages/application/src/use-cases/admin/admin-study-guide.usecases.test.ts`: اختبار رفض `SummarizeLessonUseCase` تلخيص درس غير منشور مع `{ onlyPublished: true }` دون استدعاء النموذج، وقبوله بعد النشر.
+  - `packages/application/src/use-cases/catalog.usecases.test.ts`: تحديث `findById` في المحوّل الوهمي وإضافة اختبار عودة `null` من `GetConceptDetailUseCase` عند حجب المسار خلف مستودع منشور فقط.
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npx eslint` على الملفات التسعة المنشأة والمعدَّلة: ✅ نظيف بلا أخطاء.
+  - `npm run lint`: ⚠️ فشل `eslint .` بسبب نفس الأخطاء الثلاثة السابقة خارج نطاق PRD-04 في `packages/domain/src/services/student-achievements.ts` (`dayDiff` غير مستخدمة، و`runningLessons` بـ `let` وغير مستخدمة).
+  - `npm test`: ✅ 60 ملفًا، 374 اختبارًا ناجحًا.
+  - لم يُجرَّب التحقق اليدوي في المتصفح (`/admin` و`/plan` و`/library` و`/paths/[pathId]`).

@@ -22,7 +22,7 @@ export interface CourseProps {
   /** صورة غلاف الكورس (رابط Cloudinary)، وإن غابت يظهر غلاف الحرف */
   coverUrl?: string | undefined;
   modules?: Module[];
-  /** هل الكورس معتمد للنشر؟ الافتراضي: false (كل مستوى يُعتمد بشكل مستقل) */
+  /** هل الكورس معتمد للنشر؟ الافتراضي: false (تُدار عبر الاعتماد الهرمي في LearningPath) */
   isPublished?: boolean;
 }
 
@@ -60,6 +60,16 @@ export class Course {
 
   get lessonsCount(): number {
     return this._modules.reduce((acc, m) => acc + m.lessonsCount, 0);
+  }
+
+  /** عدد الدروس المنشورة حاليًا في الكورس */
+  get publishedLessonsCount(): number {
+    return this._modules.reduce((acc, m) => acc + m.publishedLessonsCount, 0);
+  }
+
+  /** عدد الدروس التي لم تُنشر أو لم تُراجَع بشريًا بعد (المعيار الموحّد للاعتماد) */
+  get pendingLessonsCount(): number {
+    return this._modules.reduce((acc, m) => acc + m.pendingLessonsCount, 0);
   }
 
   get totalDurationSeconds(): number {
@@ -138,22 +148,56 @@ export class Course {
     });
   }
 
-  /** اعتماد الكورس للنشر (نسخة جديدة) */
+  /** اعتماد الكورس وحده للنشر (نسخة جديدة)؛ للاعتماد الهرمي استخدم withPublishedSubtree أو LearningPath */
   publish(): Course {
     return new Course({ ...this.toProps(), isPublished: true });
   }
 
-  /** إلغاء اعتماد الكورس (نسخة جديدة) */
+  /** إلغاء اعتماد الكورس وحده (نسخة جديدة)؛ للسحب الهرمي استخدم withPublishedSubtree أو LearningPath */
   unpublish(): Course {
     return new Course({ ...this.toProps(), isPublished: false });
   }
 
-  /** نسخة مقصورة على الوحدات المعتمدة للنشر فقط؛ إن كان الكورس غير معتمد يعيد null */
+  /** نسخة جديدة بضبط حالة النشر للكورس وكل وحداته ودروسه (دون المساس بالكائن الأصلي) */
+  withPublishedSubtree(published: boolean): Course {
+    return new Course({
+      ...this.toProps(),
+      modules: this._modules.map((m) => m.withPublishedSubtree(published)),
+      isPublished: published,
+    });
+  }
+
+  /** نسخة جديدة باعتماد/سحب وحدة وكل دروسها مع تحديث حالة الكورس (لا يمس الوحدات الأخرى) */
+  withModulePublishedTree(moduleId: ModuleId, published: boolean): Course {
+    const index = this.indexOfModule(moduleId);
+    const modules = this._modules.map((m, i) => (i === index ? m.withPublishedSubtree(published) : m));
+    return this.withModulesAndPublished(modules, published);
+  }
+
+  /** نسخة جديدة باعتماد/سحب درس مع تحديث وحدته وهذا الكورس (لا يمس الدروس أو الوحدات الأخرى) */
+  withLessonPublishedTree(lessonId: LessonId, published: boolean): Course {
+    const moduleIndex = this._modules.findIndex((m) => m.findLesson(lessonId));
+    if (moduleIndex === -1) throw new Error(`الدرس ${lessonId} غير موجود في هذا الكورس`);
+    const modules = this._modules.map((m, i) => (i === moduleIndex ? m.withLessonPublished(lessonId, published) : m));
+    return this.withModulesAndPublished(modules, published);
+  }
+
+  private withModulesAndPublished(modules: Module[], published: boolean): Course {
+    return new Course({
+      ...this.toProps(),
+      modules,
+      isPublished: published ? true : this.isPublished && modules.some((m) => m.isPublished),
+    });
+  }
+
+  /** نسخة مقصورة على الوحدات المعتمدة التي تضم دروسًا معتمدة فقط؛ تعيد null إن كان الكورس غير معتمد أو فارغًا */
   toPublishedView(): Course | null {
     if (!this.isPublished) return null;
     const publishedModules = this._modules
       .map((m) => m.toPublishedView())
       .filter((m): m is Module => m !== null);
+    if (publishedModules.length === 0) return null;
+    if (publishedModules.length === 0) return null;
     return new Course({
       id: this.id,
       conceptId: this.conceptId,
