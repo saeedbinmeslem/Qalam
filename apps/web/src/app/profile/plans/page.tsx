@@ -4,6 +4,7 @@
  * لعرض أسابيعها ودروسها. يُدخل إليها من صفحة الحساب. بلا منطق عمل: use case واحد.
  */
 import Link from 'next/link';
+import { PROGRESS_TABS, SectionTabs } from '../../../components/section-tabs';
 import { EmptyState, PageHeader, pageWidth } from '../../../components/ui';
 import { getAuth } from '../../../composition/auth';
 import { getContainer } from '../../../composition/container';
@@ -40,11 +41,12 @@ export default async function PlanHistoryPage({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader
-        eyebrow="حسابي"
+        eyebrow="تقدّمي"
         title="سجل خططي"
         description="كل خطة تنشئها أو تعدّلها تُحفظ هنا، لتعود إلى ما كان عليه مسارك في أي وقت."
-        crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'حسابي', href: '/profile' }, { label: 'سجل خططي' }]}
+        crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'تقدّمي', href: '/achievements' }, { label: 'سجل خططي' }]}
       />
+      <SectionTabs tabs={PROGRESS_TABS} activeHref="/profile/plans" label="أقسام التقدّم" />
       <div className={`${pageWidth} pt-10`}>
         {error ? (
           <p role="alert" className="mb-6 rounded-md bg-error-container p-4 text-on-error-container">

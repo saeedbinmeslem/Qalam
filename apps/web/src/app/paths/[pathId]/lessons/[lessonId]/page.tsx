@@ -12,6 +12,12 @@ import { formatDuration } from '../../../../../components/format';
 import { InlinePending, PendingButton } from '../../../../../components/inline-pending';
 import { LessonPlayer } from '../../../../../components/lesson-player';
 import {
+  AskMomentButton,
+  LessonPlayerProvider,
+  ResumePositionBanner,
+} from '../../../../../components/lesson-player-controller';
+import { TimestampedText } from '../../../../../components/timestamped-text';
+import {
   LessonWorkspaceTabs,
   OpenWorkspaceTabLink,
   type LessonWorkspaceTabId,
@@ -57,7 +63,7 @@ export default async function LessonPage({
     redirect(`/login?next=${encodeURIComponent(`/paths/${pathId}/lessons/${lessonId}`)}`);
   }
 
-  const { getLesson, getLessonQuiz, getPathProgress, recordLearningEvent } = await getContainer();
+  const { getLesson, getLessonPosition, getLessonQuiz, getPathProgress, listLessonQuizAttempts, recordLearningEvent } = await getContainer();
 
   const result = await getLesson
     .execute({ pathId: createPathId(pathId), lessonId: createLessonId(lessonId) })
@@ -70,12 +76,18 @@ export default async function LessonPage({
     type: 'lesson_opened',
     payload: { pathId, lessonId },
   });
-  const progress = await getPathProgress.execute({ userId: user.id, pathId: createPathId(pathId) });
+  const [progress, quiz, savedPosition, quizAttempts] = await Promise.all([
+    getPathProgress.execute({ userId: user.id, pathId: createPathId(pathId) }),
+    getLessonQuiz.execute({ lessonId }),
+    getLessonPosition.execute({ userId: user.id, pathId, lessonId }),
+    listLessonQuizAttempts.execute({ userId: user.id, lessonId }),
+  ]);
+  const latestQuizAttempt = quizAttempts[0];
+  const wrongQuizCount = latestQuizAttempt ? Math.max(0, latestQuizAttempt.total - latestQuizAttempt.correct) : 0;
   const alreadyCompleted = progress.completedLessonIds.has(lessonId);
   const alreadyWatched = progress.watchedLessonIds.has(lessonId);
   const lastQuizPercent = progress.quizPercentByLesson.get(lessonId);
   const passedQuiz = lastQuizPercent !== undefined && lastQuizPercent >= QUIZ_PASS_PERCENT;
-  const quiz = await getLessonQuiz.execute({ lessonId });
   const hasQuiz = quiz.length > 0;
   const hasAskMaterial = Boolean(lesson.notes || lesson.studyGuide || lesson.summary);
   const hasSummaryError = Boolean(summaryError);
@@ -119,7 +131,9 @@ export default async function LessonPage({
           <h2 id="brief-summary-title" className="font-display text-base font-semibold text-on-surface">
             الملخص الموجز
           </h2>
-          <p className="mt-1.5 text-sm leading-7 text-on-surface-variant">{lesson.summary}</p>
+          <p className="mt-1.5 text-sm leading-7 text-on-surface-variant">
+            <TimestampedText text={lesson.summary} />
+          </p>
         </section>
       ) : null}
 
@@ -144,13 +158,15 @@ export default async function LessonPage({
                 ) : null}
                 {section.paragraphs.map((paragraph, i) => (
                   <p key={i} className="text-sm leading-7 text-on-surface">
-                    {paragraph}
+                    <TimestampedText text={paragraph} />
                   </p>
                 ))}
                 {section.points.length > 0 ? (
                   <ul className="list-disc space-y-1 ps-5 text-sm leading-7 text-on-surface">
                     {section.points.map((point, i) => (
-                      <li key={i}>{point}</li>
+                      <li key={i}>
+                        <TimestampedText text={point} />
+                      </li>
                     ))}
                   </ul>
                 ) : null}
@@ -180,7 +196,7 @@ export default async function LessonPage({
   );
 
   const askPanel = hasAskMaterial ? (
-    <AskQalam pathId={pathId} lessonId={lessonId} embedded />
+    <AskQalam pathId={pathId} lessonId={lessonId} embedded wrongQuizCount={wrongQuizCount} />
   ) : (
     <section aria-labelledby="ask-empty-title" className="border-s-4 border-outline-variant ps-4">
       <h2 id="ask-empty-title" className="font-display text-base font-semibold text-on-surface">
@@ -268,10 +284,21 @@ export default async function LessonPage({
         </p>
       </header>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-8">
-        {/* العمود الرئيسي (60% — يمين في RTL): المشغّل مثبّتًا وتحته اسم القناة/المصدر وشريط المعلومات والتنقل */}
-        <div className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-1">
-          <LessonPlayer lesson={lesson} />
+      <LessonPlayerProvider
+        pathId={pathId}
+        lessonId={lessonId}
+        startSeconds={lesson.segment.startSeconds}
+        endSeconds={lesson.segment.endSeconds}
+        initialSavedSeconds={savedPosition?.seconds ?? null}
+      >
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-8">
+          {/* العمود الرئيسي (60% — يمين في RTL): المشغّل مثبّتًا وتحته اسم القناة/المصدر وشريط المعلومات والتنقل */}
+          <div className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-1">
+            <ResumePositionBanner />
+            <LessonPlayer lesson={lesson} />
+            <div className="flex flex-wrap items-center gap-2">
+              <AskMomentButton />
+            </div>
 
           <section aria-label="معلومات الدرس والتنقل" className="card-outlined space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -394,6 +421,7 @@ export default async function LessonPage({
           quizPanel={quizPanel}
         />
       </div>
+      </LessonPlayerProvider>
     </div>
   );
 }

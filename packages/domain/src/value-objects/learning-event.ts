@@ -18,6 +18,10 @@ export const LEARNING_EVENT_TYPES = [
   'plan_created',
   /** حذف نسخة من سجل الخطط (الأحداث لا تُعدَّل فنسجّل الحذف): payload.planId = وقت إنشاء النسخة ISO */
   'plan_deleted',
+  /** آخر موضع مشاهدة للدرس محفوظ في حساب المتعلم للمزامنة عبر كل الأجهزة (PRD-12) */
+  'lesson_position_saved',
+  /** سؤال وجّهه المتعلم إلى «اسأل قلم» (يشمل questionText بقرار المالك لتحسين الدروس — PRD-13) */
+  'lesson_question_asked',
 ] as const;
 
 export type LearningEventType = (typeof LEARNING_EVENT_TYPES)[number];

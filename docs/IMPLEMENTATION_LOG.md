@@ -959,3 +959,140 @@ Qalam/
   - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
   - `npm test`: ✅ 63 ملفًا، 394 اختبارًا ناجحًا (+1 اختبار).
   - لم يُطبَّق `010_fix_path_delete_cascade.sql` على قاعدة Supabase الحية (يلزم تشغيله مرة واحدة في SQL Editor)، ولم يُختبر حذف مسار حقيقي من المتصفح كي لا تُحذف بيانات المالك.
+
+## الخطوة 40: إنشاء مهارة `qalam-prd-runner` لتنفيذ بقية الـ PRDs بالترتيب والقيمة (2026-12-28)
+- **فحص الحالة الفعلية للمشروع:** تبيّن من `git log` وسجل التنفيذ وفحص `apps/web/src/components/site-header.tsx` أن **10 PRDs مكتملة** (`01–07` و`09–11`)، إضافةً إلى إصلاح الخطوة 39 (`56fed52`)، بينما يتبقى **6 PRDs** (لا 5): `08`، `14`، `12`، `13`، `16`، `15`. كما تبيّن أن رقم الهجرة `010` محجوز لـ `010_fix_path_delete_cascade.sql`، لذا يجب بدء الهجرات القادمة من `011_`.
+- **الملفات الجديدة:**
+  - جديد [`.agents/skills/qalam-prd-runner/SKILL.md`](file:///d:/my-projects/Qalam/.agents/skills/qalam-prd-runner/SKILL.md): مهارة Antigravity تختار تلقائيًا الـ PRD التالي حسب الترتيب والقيمة والاعتماديات، تتحقق من `IMPLEMENTATION_LOG.md` والكود الفعلي، تسأل عن القرارات المعلّقة قبل التعديل، تفحص ترقيم الهجرات، وتلزم ببوابة التحقق (`tsc --build`, `tsc --noEmit -p apps/web/tsconfig.json`, `lint`, `test`) وتحديث السجل.
+  - جديد [`.agents/skills/qalam-prd-runner/references/prd-queue.md`](file:///d:/my-projects/Qalam/.agents/skills/qalam-prd-runner/references/prd-queue.md): طابور التنفيذ المرتّب للـ PRDs الـ 6 المتبقية مع الاعتماديات والقرارات المعلّقة وتنبيهات الهجرات، وجدول الـ 10 المكتملة.
+  - جديد [`.claude/skills/qalam-prd-runner/SKILL.md`](file:///d:/my-projects/Qalam/.claude/skills/qalam-prd-runner/SKILL.md): مؤشر مختصر يربط Claude Code بنفس المهارة المرجعية في `.agents/skills/qalam-prd-runner/`.
+- **ملاحظة:** توثيق ومهارات فقط — لم يُعدَّل أي كود مصدري (ولم يُعَد تنفيذ PRD-05 لأنه مكتمل بالفعل في الخطوة 33).
+
+## الخطوة 41: تنفيذ PRD-08 — تبسيط التنقل (4 مساحات) ومركز «اليوم» وتحديث الرئيسية (2026-12-28)
+- **Presentation (`apps/web`):**
+  - [`apps/web/src/components/nav-links.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/nav-links.tsx): إضافة `matchPrefixes?: string[]` إلى `NavItem` وتصدير `isNavItemActive(pathname, item)` لتفعيل الرابط الأب في الترويسة ودرج الجوال عند فتح أي صفحة فرعية (مثل تفعيل «استكشف» في `/library` و`/concepts` دون تفعيل «تقدّمي» في `/profile`).
+  - [`apps/web/src/components/site-header.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/site-header.tsx): تقليص `primaryNav` من 7 عناصر إلى 4 مساحات واضحة فقط: **اليوم** (`/dashboard`, `/plan`)، **استكشف** (`/paths`, `/library`, `/concepts`)، **تدرّب** (`/review`, `/practice`)، **تقدّمي** (`/achievements`, `/profile/plans`) — وإبراز `/review` كعنصر من الدرجة الأولى مع نقل شارة «قريبًا» إلى تبويب «التمارين العملية».
+  - جديد [`apps/web/src/components/section-tabs.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/section-tabs.tsx): مكوّن خادم نقي `SectionTabs` مع `EXPLORE_TABS` و`PRACTICE_TABS` و`PROGRESS_TABS` وسمة `aria-current="page"` وتمرير أفقي آمن على الجوال.
+  - إضافة `SectionTabs` مع إبقاء كل الروابط القديمة عاملة إلى: [`paths/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/page.tsx)، [`library/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/library/page.tsx)، [`concepts/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/concepts/page.tsx)، [`review/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/review/page.tsx)، [`practice/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/practice/page.tsx)، [`achievements/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/achievements/page.tsx)، و[`profile/plans/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/profile/plans/page.tsx).
+  - [`apps/web/src/components/site-footer.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/site-footer.tsx): تحديث أعمدة التذييل لتتناسق مع المساحات الأربع.
+  - [`apps/web/src/app/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/page.tsx): للزائر غير المسجّل صار الزر الأساسي «ابدأ خطتك الشخصية» (`/start`) والثانوي «تصفّح المسارات» (`/paths`)؛ وللمسجّل تحوّل قسم الـ Hero إلى بطاقة ترحيب شخصية تعرض ملخص خطة اليوم و`ProgressRing` وزر «كمّل الآن» وروابط سريعة لـ `/dashboard` و`/plan`.
+  - [`apps/web/src/app/dashboard/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/dashboard/page.tsx): إعادة تنظيم `/dashboard` كمركز **«اليوم»** ودمج بطاقة «خطة اليوم» من `getPersonalPlan` (أو دعوة لبناء خطة شخصية من `/start`) بجانب «تابع من حيث توقفت» و«يحتاج انتباهك» مع إبقاء نص المصادقة المحدّث من PRD-11.
+- **الاختبارات:**
+  - جديد [`apps/web/src/components/nav-links.test.ts`](file:///d:/my-projects/Qalam/apps/web/src/components/nav-links.test.ts) (7 اختبارات): مطابقة المسارات الفرعية لـ `isNavItemActive` وعرض `SectionTabs` بسمة `aria-current="page"` وشارة «قريبًا».
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 64 ملفًا، 401 اختبارًا ناجحًا (+1 ملف، +7 اختبارات).
+  - لم يُجرَ فحص بصري حي في المتصفح (1280px و390px فاتح/داكن) ولا `next build`.
+
+## الخطوة 42: تنفيذ PRD-14 — دمج المراجعة المتباعدة في «خطة اليوم» وكشف الانقطاع وتذكيرات Resend (2026-12-28)
+- **Domain (`packages/domain`):**
+  - [`packages/domain/src/services/learning-agent-rules.ts`](file:///d:/my-projects/Qalam/packages/domain/src/services/learning-agent-rules.ts): استخراج وتصدير `listDueReviews(path, events, now, limit?)` و`DueReviewItem` مع إعادة استخدامها داخل `mostOverdueReview` وتجنّب اقتراح مراجعة متباعدة لدرس فشل آخر اختبار له.
+  - جديد [`packages/domain/src/services/today-agenda.ts`](file:///d:/my-projects/Qalam/packages/domain/src/services/today-agenda.ts): `buildTodayAgenda` (بحد أقصى 3 مراجعات يوميًا، كشف الانقطاع ≥ 3 أيام، تخفيف يوم العودة لدرس واحد برسالة داعمة وبصمة `inactivityEvidenceKey`)، `getLastActivityAt`، `getInactivityDays`، `canSendReminder` (فاصل 48 ساعة)، `canSendWeeklyDigest` (فاصل 7 أيام)، و`buildWeeklyDigestSummary`.
+- **Application (`packages/application`):**
+  - جديد [`packages/application/src/ports/notifier.port.ts`](file:///d:/my-projects/Qalam/packages/application/src/ports/notifier.port.ts) (`NotifierPort`, `EmailMessage`).
+  - جديد [`packages/application/src/ports/reminder-preferences.port.ts`](file:///d:/my-projects/Qalam/packages/application/src/ports/reminder-preferences.port.ts) (`ReminderPreferencesPort`, `ReminderPreference`).
+  - جديد [`packages/application/src/use-cases/reminders.usecases.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/reminders.usecases.ts): `GetReminderPreferencesUseCase`، `UpdateReminderPreferencesUseCase`، و`SendStudyRemindersUseCase` (Opt-in فقط، حد أقصى تذكير واحد كل 48 ساعة، بريد مراجعة متباعدة أو عودة لطيفة مع تسجيل `plan_decision`، وملخص أسبوعي بلا بريد مزدوج).
+  - [`packages/application/src/use-cases/personal-plan.usecases.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/personal-plan.usecases.ts): إرفاق `agenda: TodayAgenda` في `PersonalPlanView` وتسجيل `plan_decision` مرة واحدة لكل انقطاع عند تمرير `recorder`.
+- **Infrastructure (`packages/infrastructure`):**
+  - جديد [`packages/infrastructure/src/notifications/resend-notifier.ts`](file:///d:/my-projects/Qalam/packages/infrastructure/src/notifications/resend-notifier.ts): `ResendNotifier` (REST API عبر `fetch` بلا تبعيات إضافية) + `FakeNotifier`.
+  - جديد [`packages/infrastructure/src/persistence/reminder-preferences.repository.ts`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/reminder-preferences.repository.ts): `InMemoryReminderPreferencesRepository` + `SupabaseReminderPreferencesRepository`.
+  - جديد [`packages/infrastructure/src/persistence/migrations/011_reminder_preferences.sql`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/migrations/011_reminder_preferences.sql) (مُرقَّمة `011` لأن `010` محجوزة لإصلاح حذف المسارات).
+- **Presentation & Config (`apps/web`):**
+  - [`apps/web/src/composition/container.ts`](file:///d:/my-projects/Qalam/apps/web/src/composition/container.ts): حقن `recorder` في `GetPersonalPlanUseCase`، وإضافة `getReminderPreferences` و`updateReminderPreferences` ومساعد `getReminderRunner()` (يستخدم Resend عند توفر المفاتيح و`FakeNotifier` محليًا).
+  - جديد [`apps/web/src/app/api/cron/reminders/route.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/api/cron/reminders/route.ts): محمي بـ `timingSafeEqual` على `Authorization: Bearer <CRON_SECRET>` ويرفض غير المصرّح بـ `401`.
+  - [`apps/web/vercel.json`](file:///d:/my-projects/Qalam/apps/web/vercel.json): جدولة `/api/cron/reminders` يوميًا (`0 7 * * *`).
+  - [`.env.example`](file:///d:/my-projects/Qalam/.env.example): إضافة `RESEND_API_KEY` و`RESEND_FROM_EMAIL` و`CRON_SECRET`.
+  - جديد [`apps/web/src/app/profile/actions.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/profile/actions.ts) + تحديث [`apps/web/src/app/profile/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/profile/page.tsx): تحكم Opt-in / Opt-out في تذكيرات المراجعة والملخص الأسبوعي.
+  - [`apps/web/src/app/plan/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/plan/page.tsx) و[`apps/web/src/app/dashboard/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/dashboard/page.tsx): قسم «ابدأ بهذه المراجعة» قبل الدروس الجديدة وشريط العودة اللطيف مع زر «أعد جدولة خطتي».
+- **الاختبارات:**
+  - جديد `today-agenda.test.ts` (5 اختبارات)، `reminders.usecases.test.ts` (3 اختبارات)، `resend-notifier.test.ts` (3 اختبارات)، `route.test.ts` (2 اختباران).
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 68 ملفًا، 414 اختبارًا ناجحًا (+4 ملفات، +13 اختبارًا).
+  - لم تُطبَّق الهجرة `011_reminder_preferences.sql` على Supabase الحي، ولم يُجرَّب إرسال بريد Resend حقيقي لعدم توفر مفاتيح `RESEND_API_KEY` / `RESEND_FROM_EMAIL` / `CRON_SECRET` محليًا.
+
+## الخطوة 43: تنفيذ PRD-16 — لوحة قياس الأثر `/admin/impact` وتصدير CSV مجهّل الهوية (2026-12-28)
+- **Domain (`packages/domain`):**
+  - جديد [`packages/domain/src/services/impact-metrics.ts`](file:///d:/my-projects/Qalam/packages/domain/src/services/impact-metrics.ts): `calculateImpactReport` (يفصل الإكمال الفعلي عن التخطي التشخيصي، يحسب الوقت الموفَّر عبر `estimateLessonMinutes`، متوسط أول/آخر محاولة، توزيع قرارات الوكيل عبر `payload.decision` المطابق لـ `LearningAgent` و`path-progress.ts`، نسبة التحسّن بعد تدخّل `review_lesson` / `alternative_lesson`، مقارنة المجموعات `qalam`/`control`/`organic`، وتنبيه الصدق العلمي عند صغر العينة)، و`formatImpactCsv` (بلا بريد أو معرّف مستخدم مباشر مع حماية من حقن الصيغ وUTF-8 BOM).
+- **Application (`packages/application`):**
+  - جديد [`packages/application/src/ports/admin-analytics.port.ts`](file:///d:/my-projects/Qalam/packages/application/src/ports/admin-analytics.port.ts) (`AdminAnalyticsRepositoryPort`).
+  - جديد [`packages/application/src/use-cases/admin/admin-impact.usecases.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/admin/admin-impact.usecases.ts): `GetImpactReportUseCase`، `SaveStudyParticipantUseCase`، و`ExportImpactCsvUseCase` — جميعها محمية بـ `requireAdmin`.
+- **Infrastructure (`packages/infrastructure`):**
+  - جديد [`packages/infrastructure/src/persistence/admin-analytics.repository.ts`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/admin-analytics.repository.ts): `InMemoryAdminAnalyticsRepository` + `SupabaseAdminAnalyticsRepository` (بمفتاح الخدمة على الخادم فقط).
+  - جديد [`packages/infrastructure/src/persistence/migrations/012_study_cohorts.sql`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/migrations/012_study_cohorts.sql) (جدول `study_participants` مع RLS دون سياسات عامة، مُرقَّمة `012` بعد `010` و`011`).
+- **Presentation (`apps/web`):**
+  - [`apps/web/src/composition/admin.ts`](file:///d:/my-projects/Qalam/apps/web/src/composition/admin.ts): ربط `getImpactReport` و`saveStudyParticipant` و`exportImpactCsv`.
+  - [`apps/web/src/components/admin-nav.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/admin-nav.tsx): إضافة رابط «قياس الأثر» (`/admin/impact`).
+  - جديد [`apps/web/src/app/admin/impact/actions.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/admin/impact/actions.ts) و[`apps/web/src/app/admin/impact/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/admin/impact/page.tsx): بطاقات المؤشرات، تنبيه صغر العينة، جدول مقارنة المجموعات، توزيع قرارات الوكيل، ونموذج إضافة/تحديث المشاركين.
+  - جديد [`apps/web/src/app/api/admin/impact-export/route.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/api/admin/impact-export/route.ts): مسار تصدير CSV محمي (`401`/`403`) بـ `Cache-Control: no-store`.
+- **الاختبارات:**
+  - جديد `impact-metrics.test.ts` (1 اختبار شامل)، `admin-impact.usecases.test.ts` (2 اختباران).
+- **التحقق:**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ 70 ملفًا، 417 اختبارًا ناجحًا (+2 ملفان، +3 اختبارات).
+  - لم تُطبَّق الهجرة `012_study_cohorts.sql` على Supabase الحي، ولم يُجرَ فحص يدوي في المتصفح لصفحة `/admin/impact` ولا تحميل ملف CSV.
+
+## الخطوة 44: تنفيذ PRD-12 — YouTube IFrame Player API ومزامنة موضع المشاهدة عبر الحساب (2026-12-28)
+- **قرار المالك المُطبَّق:** حفظ آخر موضع مشاهدة **في حساب المتعلم أونلاين** (وليس `localStorage` فقط) لاستكمال المشاهدة من نفس الثانية على كل الأجهزة.
+- **Domain (`packages/domain`):**
+  - [`packages/domain/src/value-objects/learning-event.ts`](file:///d:/my-projects/Qalam/packages/domain/src/value-objects/learning-event.ts): إضافة نوع الحدث `lesson_position_saved` (دون حاجة لهجرة SQL جديدة لأن `learning_events.type` من نوع `VARCHAR(50)`).
+- **Application (`packages/application`):**
+  - جديد [`packages/application/src/use-cases/lesson-position.usecases.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/lesson-position.usecases.ts): `SaveLessonPositionUseCase` (يقيّد الثانية داخل `[startSeconds, endSeconds]` ويتجاهل الفروقات أقل من 5 ثوانٍ) و`GetLessonPositionUseCase` (مع عزل كامل للمستخدمين وتجاهل البداية الأولى/النهاية الأخيرة).
+- **Presentation (`apps/web`):**
+  - جديد [`apps/web/src/app/api/lesson-position/route.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/api/lesson-position/route.ts): مسار `POST` مصادق يحفظ الموضع لحساب المستخدم الحالي فقط.
+  - جديد [`apps/web/src/components/lesson-player-controller.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/lesson-player-controller.tsx): `LessonPlayerProvider`، `useLessonPlayer`، `ResumePositionBanner` («تابع من الدقيقة MM:SS»)، و`AskMomentButton` («اسأل عن هذه اللحظة»)، مع مزامنة أونلاين كل 20 ثانية وعند الإيقاف المؤقت وإغلاق الصفحة/إخفاء التبويب (`keepalive`).
+  - [`apps/web/src/components/youtube-player.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/youtube-player.tsx): تحميل `https://www.youtube.com/iframe_api` مرة واحدة فقط مع ارتداد آمن لـ `<iframe>` رسمي، وبقاء اسم القناة ورابط المصدر ظاهرين دائمًا.
+  - جديد [`apps/web/src/components/html-video-player.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/html-video-player.tsx) وتحديث [`lesson-player.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/lesson-player.tsx): دعم `seekTo` والمزامنة لفيديوهات Cloudinary أيضًا.
+  - جديد [`apps/web/src/components/timestamped-text.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/timestamped-text.tsx): تحويل الطوابع الزمنية `[MM:SS]` داخل الملخص إلى أزرار قفز فوري مقيّدة بحدود المقطع.
+  - [`apps/web/src/app/paths/[pathId]/lessons/[lessonId]/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/%5BpathId%5D/lessons/%5BlessonId%5D/page.tsx): جلب الموضع المحفوظ من الحساب وتغليف مساحة العمل بـ `LessonPlayerProvider`.
+- **الاختبارات:** `lesson-position.usecases.test.ts` (1 اختبار)، `timestamped-text.test.ts` (2 اختباران).
+
+## الخطوة 45: تنفيذ PRD-13 — تطوير «اسأل قلم» إلى معلم حواري متصل بالوكيل وأخطاء الاختبار (2026-12-28)
+- **قرار المالك المُطبَّق:** حفظ **نص السؤال (`questionText`)** ضمن حدث `lesson_question_asked` لتمكين المالك من تحليل نقاط اللبس وتحسين الدروس، مع عرض إشعار شفافية هادئ للمتعلم داخل الصندوق.
+- **Domain (`packages/domain`):**
+  - [`packages/domain/src/value-objects/learning-event.ts`](file:///d:/my-projects/Qalam/packages/domain/src/value-objects/learning-event.ts): إضافة نوع الحدث `lesson_question_asked`.
+- **Application (`packages/application`):**
+  - [`packages/application/src/use-cases/ask-lesson.usecase.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/ask-lesson.usecase.ts): محادثة متعددة الأدوار (آخر 6 رسائل)، أزرار النية السريعة (`ASK_QUICK_INTENTS`)، سياق أخطاء آخر اختبار للدرس عبر `QuestionRepositoryPort.findByLesson`، سياق داخلي `±60` ثانية من النص المفرّغ عند تمرير `atSeconds` (دون عرضه للمتعلم إطلاقًا)، إبقاء قاعدة `grounded` الصارمة، اقتراح حتى سؤالَي متابعة `followUps`، وتسجيل `lesson_question_asked` متضمّنًا `questionText`.
+- **Presentation (`apps/web`):**
+  - [`apps/web/src/composition/container.ts`](file:///d:/my-projects/Qalam/apps/web/src/composition/container.ts): تمرير `events` و`recorder` و`clock` و`questions` و`transcriptStore` إلى `AskLessonUseCase`.
+  - [`apps/web/src/app/paths/[pathId]/lessons/[lessonId]/ask-action.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/%5BpathId%5D/lessons/%5BlessonId%5D/ask-action.ts): تمرير `history` و`quickIntent` و`atSeconds` و`userId`.
+  - [`apps/web/src/components/ask-qalam.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/ask-qalam.tsx): واجهة محادثة متكاملة مع «محادثة جديدة»، الأزرار السريعة الأربعة، اقتراحات المتابعة، زر «أخطأتَ في ... — اسأل قلم عنها»، والالتقاط التلقائي للطابع الزمني من `useLessonPlayer()`.
+  - [`apps/web/src/app/paths/[pathId]/lessons/[lessonId]/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/paths/%5BpathId%5D/lessons/%5BlessonId%5D/page.tsx): تمرير `wrongQuizCount` من آخر محاولة اختبار محفوظة.
+- **الاختبارات:** تحديث `ask-lesson.usecase.test.ts` (4 اختبارات ناجحة).
+
+## الخطوة 46: تنفيذ PRD-15 — التمارين العملية ومحرّك التقييم (`services/evaluator` — Python & C++ معًا) (2026-12-28)
+- **قرار المالك المُطبَّق:** دعم **Python** و**C++** معًا من البداية.
+- **العقد:** تحديث [`docs/evaluator-contract.md`](file:///d:/my-projects/Qalam/docs/evaluator-contract.md) إلى الإصدار `1.1.0` (`language: "python" | "cpp"`, فئات أخطاء اللغتين، وحماية `EVALUATOR_TOKEN`).
+- **خدمة C++20 (`services/evaluator/` — Clean Architecture):**
+  - `src/domain/` (`models.hpp`, `json_codec.*`), `src/ports/sandbox.hpp`, `src/usecases/` (`classify_diagnostics.*`, `run_submission.*`), `src/adapters/` (`docker_sandbox.*` بعزل Docker الكامل `--network=none --read-only --user 65534:65534 --pids-limit=1 --cap-drop=ALL --security-opt=no-new-privileges` دون كتابة sandbox من الصفر، و`http_server.*`), `src/main.cpp`, `CMakeLists.txt`, `Dockerfile`, `docker-compose.yml`, `README.md`, و`tests/evaluator_tests.cpp`.
+  - **التحقق من C++20:** جُمعت وشُغّلت اختبارات الوحدة عبر `C:\msys64\ucrt64\bin\g++.exe -std=c++20 -Wall -Wextra -Wpedantic` ← ✅ `All evaluator C++ unit tests passed!`. *(لم تُشغَّل حاوية Docker حية لأن `docker` و`cmake`/`ctest` غير مثبّتة على هذا الجهاز).*
+- **Domain (`packages/domain`):**
+  - جديد [`packages/domain/src/entities/exercise.ts`](file:///d:/my-projects/Qalam/packages/domain/src/entities/exercise.ts) (`Exercise`, `EXERCISE_LANGUAGES`, `ERROR_CATEGORIES`, `ERROR_CATEGORY_LABELS`, `EXERCISE_VERDICT_LABELS`).
+  - [`packages/domain/src/services/learning-agent-rules.ts`](file:///d:/my-projects/Qalam/packages/domain/src/services/learning-agent-rules.ts): ربط محاولات الكود (`kind: 'code'`) بقرار الوكيل (`review_lesson` / `alternative_lesson`) مع ذكر **نوع الخطأ** بالعربية صراحةً عند التعثّر وتكراره.
+- **Application (`packages/application`):**
+  - جديد `code-evaluator.port.ts` (`CodeEvaluatorPort` + `FakeCodeEvaluator`), `exercise-repository.port.ts`, و`exercise.usecases.ts` (عرض آمن بلا اختبارات مخفية، تسليم للمحرّك المعزول وتسجيل `attempt_submitted`، وإدارة التمارين المحمية بـ `requireAdmin`).
+- **Infrastructure (`packages/infrastructure`):**
+  - جديد `evaluator-client/http-code-evaluator.ts` (`HttpCodeEvaluator` خلف `CodeEvaluatorPort`), `persistence/exercise.repository.ts` (مع تمرينَي بداية معتمدَين لـ Python وC++), وهجرة [`013_exercises.sql`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/migrations/013_exercises.sql) (مُرقَّمة `013` بعد `010–012` مع حجب القراءة المباشرة بـ RLS).
+- **Presentation (`apps/web`):**
+  - جديد [`code-exercise-runner.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/code-exercise-runner.tsx) (محرر Monaco عبر CDN مع ارتداد نصي monospace، وعرض نتائج الاختبارات، وتصنيف الخطأ بالعربية، وتوصية الوكيل).
+  - تحديث [`practice/page.tsx`](file:///d:/my-projects/Qalam/apps/web/src/app/practice/page.tsx) (قائمة التمارين الحقيقية لـ Python وC++ وتنبيه شفافية عند غياب `EVALUATOR_URL`)، وجديد `practice/[exerciseId]/page.tsx` و`actions.ts`.
+  - جديد `admin/exercises/page.tsx` و`actions.ts` مع إضافة رابط في [`admin-nav.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/admin-nav.tsx) وتحديث شارة التبويب في [`section-tabs.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/section-tabs.tsx) من «قريبًا» إلى «MVP».
+  - تحديث [`.env.example`](file:///d:/my-projects/Qalam/.env.example) بـ `EVALUATOR_URL` و`EVALUATOR_TOKEN`.
+- **الاختبارات النهائية الشاملة (بعد PRDs 08, 14, 16, 12, 13, 15):**
+  - `npx tsc --build`: ✅ ناجح بلا أخطاء.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: ✅ ناجح بلا أخطاء.
+  - `npm run lint`: ✅ ناجح بالكامل (0 أخطاء، 0 تحذيرات).
+  - `npm test`: ✅ **74 ملفًا، 425 اختبارًا ناجحًا**.
+  - اختبارات C++20 للمُقيّم: ✅ ناجحة.
+- **خطوات نشر/تشغيل يدوية متبقية خارج بيئة الجهاز:**
+  - تشغيل الهجرات `010_fix_path_delete_cascade.sql` و`011_reminder_preferences.sql` و`012_study_cohorts.sql` و`013_exercises.sql` في Supabase SQL Editor.
+  - ضبط `RESEND_API_KEY` و`RESEND_FROM_EMAIL` و`CRON_SECRET` لتفعيل التذكيرات البريدية الحية (`PRD-14`).
+  - تشغيل `services/evaluator` عبر Docker (`gcc:14` و`python:3.12-slim`) وضبط `EVALUATOR_URL` و`EVALUATOR_TOKEN` (`PRD-15`) واختبار حالات العزل (حلقة لا نهائية، ذاكرة، Fork Bomb).
+  - فحص بصري/تفاعلي حي في المتصفح (سطح مكتب وجوال، فاتح وداكن، مع مصادقة Supabase ومزوّد LLM فعلي).
+  - ملاحظة متابعة قائمة من الخطوة 39: `UpdateCourseUseCase` لا يحدّث `quiz_questions.concept_id` عند نقل كورس إلى مفهوم آخر.

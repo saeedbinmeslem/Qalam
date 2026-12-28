@@ -4,7 +4,8 @@
  */
 import Link from 'next/link';
 import { formatDuration } from '../components/format';
-import { InkStroke, PathCard, pageWidth } from '../components/ui';
+import { InkStroke, PathCard, ProgressRing, pageWidth } from '../components/ui';
+import { getAuth } from '../composition/auth';
 import { getContainer } from '../composition/container';
 
 export const dynamic = 'force-dynamic';
@@ -23,11 +24,12 @@ const trust = [
 ];
 
 const sections = [
-  { href: '/paths', title: 'المسارات', body: 'خطط تعلّم مرتبة من الأساس إلى المتقدم.' },
+  { href: '/dashboard', title: 'اليوم', body: 'خطة اليوم وتقدمك واقتراحات الوكيل في مكان واحد.' },
+  { href: '/paths', title: 'استكشف المسارات', body: 'خطط تعلّم مرتبة من الأساس إلى المتقدم.' },
   { href: '/library', title: 'مكتبة الدروس', body: 'ابحث في كل الدروس وصفّها بالقناة والمسار.' },
   { href: '/concepts', title: 'خريطة المفاهيم', body: 'اعرف ما يسبق كل مفهوم وأين تتعلمه.' },
-  { href: '/dashboard', title: 'تعلّمي', body: 'تقدمك واقتراحات الوكيل في مكان واحد.' },
-  { href: '/review', title: 'المراجعة', body: 'ما يحتاج أن تعود إليه قبل أن تنساه.' },
+  { href: '/review', title: 'تدرّب والمراجعة', body: 'ما يحتاج أن تعود إليه قبل أن تنساه.' },
+  { href: '/achievements', title: 'تقدّمي وإنجازاتي', body: 'تحليلات أدائك وسجل خططك عبر الزمن.' },
   { href: '/practice', title: 'التمارين العملية', body: 'كود حقيقي يُشغَّل ويُصحَّح.', badge: 'قيد البناء' },
 ];
 
@@ -48,10 +50,22 @@ function StepsList() {
 }
 
 export default async function HomePage() {
-  const { listLearningPaths } = await getContainer();
-  const paths = await listLearningPaths.execute();
+  const [{ listLearningPaths, getPersonalPlan }, auth] = await Promise.all([
+    getContainer(),
+    getAuth(),
+  ]);
+  const [paths, user] = await Promise.all([
+    listLearningPaths.execute(),
+    auth.getCurrentUser.execute(),
+  ]);
+  const personalPlan = user ? await getPersonalPlan.execute({ userId: user.id }) : null;
   const lessons = paths.reduce((sum, p) => sum + p.lessonsCount, 0);
   const seconds = paths.reduce((sum, p) => sum + p.totalDurationSeconds, 0);
+  const todayPlan = personalPlan?.plan?.today ?? null;
+  const continueLessonHref =
+    personalPlan && personalPlan.next
+      ? `/paths/${personalPlan.goal.pathId}/lessons/${personalPlan.next.id}`
+      : '/dashboard';
 
   return (
     <>
@@ -62,28 +76,87 @@ export default async function HomePage() {
         >
           ق
         </span>
-        <div className={`${pageWidth} relative py-20 md:py-28`}>
-          <p className="chip chip-primary">منصة تعلّم عربية تقيس الفهم</p>
-          <h1 className="mt-6 max-w-3xl font-display text-4xl font-bold leading-[1.45] text-on-surface md:text-6xl md:leading-[1.35]">
-            تعلّم ما تحتاجه،
-            <br />
-            <span className="relative inline-block text-primary">
-              وأثبت أنك فهمته.
-              <InkStroke className="absolute inset-x-0 -bottom-3 h-3 w-full text-secondary" />
-            </span>
-          </h1>
-          <p className="text-body mt-8 max-w-xl text-lg text-on-surface-variant">
-            دروس مجانية مبعثرة في كل مكان. قلم يرتّبها لك في مسار واحد، ثم يقيس فهمك فعليًا ويغيّر الخطة بحسب
-            أدائك.
-          </p>
-          <div className="mt-10 flex flex-wrap gap-3">
-            <Link href="/paths" className="btn-filled">
-              تصفّح المسارات
-            </Link>
-            <Link href="/about" className="btn-outlined">
-              كيف يعمل قلم؟
-            </Link>
-          </div>
+        <div className={`${pageWidth} relative py-16 md:py-24`}>
+          {user ? (
+            <div className="card-filled flex flex-wrap items-center justify-between gap-8 border-s-4 border-s-primary p-6 md:p-8">
+              <div className="min-w-0 flex-1 space-y-4">
+                <p className="chip chip-primary">مرحبًا بعودتك</p>
+                <h1 className="font-display text-3xl font-bold leading-[1.4] text-on-surface md:text-4xl">
+                  {personalPlan ? personalPlan.goal.pathTitle : 'مساحتك اليومية جاهزة'}
+                </h1>
+                {personalPlan && todayPlan ? (
+                  <p className="text-body max-w-xl text-on-surface-variant">
+                    خطة اليوم: الأسبوع {todayPlan.week} · اليوم {todayPlan.day} · نحو {todayPlan.minutes} دقيقة (
+                    {todayPlan.lessons.length} دروس)
+                    {personalPlan.next ? ` — درسك التالي: ${personalPlan.next.title}.` : '.'}
+                  </p>
+                ) : personalPlan ? (
+                  <p className="text-body max-w-xl text-on-surface-variant">
+                    هدفك محفوظ في «{personalPlan.goal.pathTitle}». افتح مركز اليوم لمتابعة تقدمك أو تحديث خطتك.
+                  </p>
+                ) : (
+                  <p className="text-body max-w-xl text-on-surface-variant">
+                    أخبرنا بما يشغفك ووقتك اليومي لنبني لك خطة أسبوعية شخصية ونشخّص مستواك باختبار قصير.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-3 pt-2">
+                  {personalPlan ? (
+                    <>
+                      <Link href={continueLessonHref} className="btn-filled">
+                        {personalPlan.next ? 'كمّل الآن' : 'افتح اليوم'}
+                      </Link>
+                      <Link href="/dashboard" className="btn-outlined">
+                        مركز اليوم
+                      </Link>
+                      <Link href="/plan" className="btn-text">
+                        خطتي الكاملة
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <Link href="/start" className="btn-filled">
+                        ابدأ خطتك الشخصية
+                      </Link>
+                      <Link href="/dashboard" className="btn-outlined">
+                        افتح اليوم
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+              {personalPlan ? (
+                <ProgressRing
+                  percent={personalPlan.progress.percent}
+                  label={`تقدمك في ${personalPlan.goal.pathTitle}`}
+                  size={104}
+                />
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <p className="chip chip-primary">منصة تعلّم عربية تقيس الفهم</p>
+              <h1 className="mt-6 max-w-3xl font-display text-4xl font-bold leading-[1.45] text-on-surface md:text-6xl md:leading-[1.35]">
+                تعلّم ما تحتاجه،
+                <br />
+                <span className="relative inline-block text-primary">
+                  وأثبت أنك فهمته.
+                  <InkStroke className="absolute inset-x-0 -bottom-3 h-3 w-full text-secondary" />
+                </span>
+              </h1>
+              <p className="text-body mt-8 max-w-xl text-lg text-on-surface-variant">
+                دروس مجانية مبعثرة في كل مكان. قلم يرتّبها لك في مسار واحد، ثم يقيس فهمك فعليًا ويغيّر الخطة بحسب
+                أدائك.
+              </p>
+              <div className="mt-10 flex flex-wrap gap-3">
+                <Link href="/start" className="btn-filled">
+                  ابدأ خطتك الشخصية
+                </Link>
+                <Link href="/paths" className="btn-outlined">
+                  تصفّح المسارات
+                </Link>
+              </div>
+            </>
+          )}
         </div>
       </section>
 

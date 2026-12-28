@@ -15,11 +15,13 @@ import {
   buildPlanDays,
   buildPlanHours,
   buildPlanWeeks,
+  buildTodayAgenda,
   calculatePathProgress,
   createPathId,
   estimateLessonMinutes,
   normalizePlanArrangement,
   type LearningPath,
+  type TodayAgenda,
 } from '@qalam/domain';
 import type { ClockPort, EventRecorderPort } from '../ports/event-recorder.port.js';
 import type { EventReaderPort } from '../ports/event-reader.port.js';
@@ -664,6 +666,8 @@ export interface PersonalPlanView {
     /** خطة اليوم: أول يوم فيه درس لم يُنجز بعد (null إذا أُنجزت الخطة كلها) */
     today: null | { week: number; day: number; minutes: number; lessons: PlanWeekView['lessons']; hours: PlanWeekView['days'][number]['hours'] };
   };
+  /** أجندة اليوم الاستباقية: مراجعات متباعدة مستحقة + كشف الانقطاع (>= 3 أيام) وتخفيف يوم العودة */
+  agenda: TodayAgenda;
   progress: { percent: number; completedCount: number; skippedCount: number; totalCount: number };
   next: { id: string; title: string } | null;
   /** سجل ما درسه المتعلم بترتيب الإكمال */
@@ -683,7 +687,13 @@ export interface PersonalPlanView {
 }
 
 export class GetPersonalPlanUseCase {
-  constructor(private readonly deps: Pick<PersonalPlanDeps, 'paths' | 'events' | 'concepts'>) {}
+  constructor(
+    private readonly deps: Pick<PersonalPlanDeps, 'paths' | 'events' | 'concepts'> &
+      Partial<Pick<PersonalPlanDeps, 'clock'>> & {
+        /** اختياري: لتسجيل قرار إعادة الجدولة الهادئة مرة واحدة عند اكتشاف انقطاع >= 3 أيام */
+        recorder?: EventRecorderPort;
+      },
+  ) {}
 
   /** null إذا لم يُجرِ المتعلم التعارف بعد */
   async execute(request: { userId: string }): Promise<PersonalPlanView | null> {
@@ -748,6 +758,43 @@ export class GetPersonalPlanUseCase {
       }
     }
 
+    const now = this.deps.clock ? this.deps.clock.now() : new Date();
+    const agenda = buildTodayAgenda({
+      path,
+      events,
+      todayLessons: today?.lessons ?? [],
+      now,
+    });
+
+    if (
+      agenda.isReturningAfterBreak &&
+      agenda.inactivityEvidenceKey &&
+      agenda.returnMessage &&
+      this.deps.recorder &&
+      !events.some(
+        (e) =>
+          e.type === 'plan_decision' &&
+          e.payload['evidenceKey'] === agenda.inactivityEvidenceKey,
+      )
+    ) {
+      await this.deps.recorder
+        .record(
+          new LearningEvent({
+            userId: request.userId,
+            type: 'plan_decision',
+            payload: {
+              pathId: path.id,
+              source: 'inactivity',
+              evidenceKey: agenda.inactivityEvidenceKey,
+              inactivityDays: agenda.inactivityDays,
+              reason: agenda.returnMessage,
+            },
+            occurredAt: now,
+          }),
+        )
+        .catch(() => undefined);
+    }
+
     return {
       catalog: {
         paths: allPaths.map((p) => ({ id: p.id as string, title: p.title })),
@@ -789,6 +836,7 @@ export class GetPersonalPlanUseCase {
             today,
           }
         : null,
+      agenda,
       progress: {
         percent: progress.percent,
         completedCount: progress.completedCount,

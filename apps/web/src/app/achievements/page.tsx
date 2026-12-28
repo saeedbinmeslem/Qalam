@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { getAuth } from '../../composition/auth';
 import { getContainer } from '../../composition/container';
+import { PROGRESS_TABS, SectionTabs } from '../../components/section-tabs';
 import { EmptyState, PageHeader, pageWidth } from '../../components/ui';
 import { AchievementsDashboard } from '../../components/achievements/achievements-dashboard';
 
@@ -40,7 +41,7 @@ export default async function AchievementsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="لوحة التحليلات والإنجازات"
+        eyebrow="تقدّمي"
         title="إنجازاتي التعليمية"
         description="راقب تقدمك التعليمي، قيّم أداءك، واكتشف نقاط قوتك ومسار تطورك عبر الزمن."
         crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'إنجازاتي' }]}
@@ -50,11 +51,12 @@ export default async function AchievementsPage() {
               استكشف المسارات
             </Link>
             <Link href="/dashboard" className="btn-tonal">
-              لوحة تعلّمي
+              مركز اليوم
             </Link>
           </div>
         }
       />
+      <SectionTabs tabs={PROGRESS_TABS} activeHref="/achievements" label="أقسام التقدّم" />
 
       <div className={`${pageWidth} py-10 space-y-10`}>
         {!hasActivity && (

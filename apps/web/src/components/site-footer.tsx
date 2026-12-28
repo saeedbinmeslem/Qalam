@@ -3,26 +3,29 @@ import { QalamLogo } from './brand';
 
 const columns = [
   {
-    title: 'تعلّم',
+    title: 'استكشف وتدرّب',
     links: [
       { href: '/paths', label: 'المسارات' },
       { href: '/library', label: 'مكتبة الدروس' },
       { href: '/concepts', label: 'خريطة المفاهيم' },
+      { href: '/review', label: 'المراجعة' },
       { href: '/practice', label: 'التمارين العملية' },
     ],
   },
   {
-    title: 'حسابك',
+    title: 'مساحتك',
     links: [
-      { href: '/dashboard', label: 'تعلّمي' },
-      { href: '/review', label: 'المراجعة' },
+      { href: '/dashboard', label: 'اليوم' },
+      { href: '/plan', label: 'خطتي الكاملة' },
+      { href: '/achievements', label: 'إنجازاتي' },
+      { href: '/profile/plans', label: 'سجل خططي' },
       { href: '/profile', label: 'حسابي' },
-      { href: '/login', label: 'تسجيل الدخول' },
     ],
   },
   {
     title: 'عن قلم',
     links: [
+      { href: '/start', label: 'ابدأ خطتك الشخصية' },
       { href: '/about', label: 'كيف يعمل قلم' },
       { href: '/about#sources', label: 'المصادر والحقوق' },
       { href: '/about#privacy', label: 'الخصوصية' },

@@ -1,6 +1,6 @@
 /**
  * @file page.tsx
- * @description «تعلّمي»: تقدم المتعلم في كل المسارات، متابعة الدرس، واقتراحات وكيل التعلّم بأسبابها. بلا منطق عمل.
+ * @description «اليوم»: مركز المتعلم اليومي يجمع خطة اليوم، متابعة الدرس، اقتراحات وكيل التعلّم بأسبابها، وتقدّم المسارات. بلا منطق عمل.
  */
 import Link from 'next/link';
 import { getAuth } from '../../composition/auth';
@@ -8,7 +8,7 @@ import { getContainer } from '../../composition/container';
 import { EmptyState, PageHeader, ProgressBar, ProgressRing, StatTile, pageWidth } from '../../components/ui';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'تعلّمي — قلم' };
+export const metadata = { title: 'اليوم — قلم' };
 
 const actionLabels = {
   proceed: 'تقدّم',
@@ -24,8 +24,8 @@ export default async function DashboardPage() {
     return (
       <div className={`${pageWidth} py-20`}>
         <EmptyState
-          title="سجّل الدخول لترى تقدمك"
-          body="تعلّمي يجمع تقدمك في كل المسارات واقتراحات الوكيل. سجّل الدخول ببريدك وكلمة المرور ورمز التحقق."
+          title="سجّل الدخول لترى يومك وتقدمك"
+          body="مساحة اليوم تجمع خطتك اليومية، وتقدمك في كل المسارات، واقتراحات الوكيل. سجّل الدخول ببريدك وكلمة المرور ورمز التحقق."
           action={
             <div className="flex flex-wrap justify-center gap-3">
               <Link href="/login?next=/dashboard" className="btn-filled">
@@ -41,26 +41,151 @@ export default async function DashboardPage() {
     );
   }
 
-  const { getLearnerDashboard } = await getContainer();
-  const dash = await getLearnerDashboard.execute({ userId: user.id });
+  const { getLearnerDashboard, getPersonalPlan } = await getContainer();
+  const [dash, personalPlan] = await Promise.all([
+    getLearnerDashboard.execute({ userId: user.id }),
+    getPersonalPlan.execute({ userId: user.id }),
+  ]);
   const { totals } = dash;
   const resume = dash.continueWith;
+  const todayPlan = personalPlan?.plan?.today ?? null;
+  const agenda = personalPlan?.agenda ?? null;
 
   return (
     <>
       <PageHeader
-        eyebrow="تعلّمي"
+        eyebrow="اليوم"
         title="مرحبًا بعودتك"
-        description="هذا ما أنجزته وما يقترحه وكيل التعلّم لك الآن، مع سبب كل اقتراح."
-        crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'تعلّمي' }]}
+        description="خطة يومك، متابعة درسك التالي، واقتراحات وكيل التعلّم في مكان واحد — مع سبب كل اقتراح."
+        crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'اليوم' }]}
         actions={
-          <Link href="/review" className="btn-tonal">
-            المراجعة
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={personalPlan ? '/plan' : '/start'} className="btn-filled">
+              {personalPlan ? 'تعديل خطتي الكاملة' : 'ابنِ خطتك الشخصية'}
+            </Link>
+            <Link href="/review" className="btn-tonal">
+              المراجعة
+            </Link>
+          </div>
         }
       />
 
       <div className={`${pageWidth} space-y-12 pt-10`}>
+        {personalPlan && todayPlan ? (
+          <section aria-labelledby="today-plan-title" className="card-filled border-s-4 border-s-primary p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-label text-primary">خطة اليوم</p>
+                <h2 id="today-plan-title" className="font-display text-headline mt-1 text-on-surface">
+                  {personalPlan.goal.pathTitle}
+                </h2>
+                <p className="mt-1 text-sm text-on-surface-variant">
+                  الأسبوع {todayPlan.week} · اليوم {todayPlan.day} · نحو {todayPlan.minutes + (agenda?.reviewMinutes ?? 0)} دقيقة
+                </p>
+              </div>
+              <Link href="/plan" className="btn-outlined btn-sm shrink-0">
+                تعديل خطتي الكاملة
+              </Link>
+            </div>
+            {agenda?.isReturningAfterBreak && agenda.returnMessage ? (
+              <p
+                role="status"
+                className="mt-4 rounded-md border border-outline-variant border-s-4 border-s-secondary bg-surface-container-lowest px-4 py-3 text-sm text-on-surface"
+              >
+                {agenda.returnMessage}
+              </p>
+            ) : null}
+            {agenda && agenda.dueReviews.length > 0 ? (
+              <div className="mt-4 rounded-md border border-outline-variant border-s-4 border-s-highlighter bg-surface-container-lowest p-4">
+                <p className="font-display text-sm font-semibold text-on-surface">
+                  ابدأ بهذه المراجعة قبل الدرس الجديد (نحو {agenda.reviewMinutes} دقائق)
+                </p>
+                <ul className="mt-2 space-y-1 text-sm">
+                  {agenda.dueReviews.map((review) => (
+                    <li key={review.lessonId} className="flex flex-wrap items-center justify-between gap-2">
+                      <Link
+                        href={`/paths/${personalPlan.goal.pathId}/lessons/${review.lessonId}`}
+                        className="text-on-surface hover:text-primary hover:underline"
+                      >
+                        {review.lessonTitle}
+                      </Link>
+                      <span className="text-xs text-on-surface-variant">~{review.estimatedMinutes} د</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <ul className="mt-5 divide-y divide-outline-variant rounded-md border border-outline-variant bg-surface-container-lowest">
+              {todayPlan.lessons.map((lesson) => {
+                const statusLabel = { done: 'مكتمل', skipped: 'تم تخطيه', next: 'التالي', upcoming: 'ضمن اليوم' }[lesson.status];
+                const chipClass =
+                  lesson.status === 'done'
+                    ? 'chip chip-primary'
+                    : lesson.status === 'next'
+                      ? 'chip chip-ai'
+                      : 'chip';
+                return (
+                  <li key={lesson.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <Link
+                      href={`/paths/${personalPlan.goal.pathId}/lessons/${lesson.id}`}
+                      className={`font-medium hover:text-primary hover:underline ${
+                        lesson.status === 'done' || lesson.status === 'skipped'
+                          ? 'text-on-surface-variant'
+                          : 'text-on-surface'
+                      }`}
+                    >
+                      {lesson.title}
+                    </Link>
+                    <span className={chipClass}>{statusLabel}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {personalPlan.next ? (
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Link
+                  href={`/paths/${personalPlan.goal.pathId}/lessons/${personalPlan.next.id}`}
+                  className="btn-filled"
+                >
+                  تابع: {personalPlan.next.title}
+                </Link>
+              </div>
+            ) : null}
+          </section>
+        ) : personalPlan ? (
+          <section aria-labelledby="plan-status-title" className="card-filled flex flex-wrap items-center justify-between gap-4 p-6">
+            <div>
+              <p className="text-label text-primary">خطتك الشخصية</p>
+              <h2 id="plan-status-title" className="font-display text-title mt-1 text-on-surface">
+                {personalPlan.goal.pathTitle}
+              </h2>
+              <p className="mt-1 text-sm text-on-surface-variant">
+                {personalPlan.plan
+                  ? 'أنجزت كل دروس خطتك الحالية. يمكنك تحديثها أو اختيار مسار جديد.'
+                  : 'هدفك محفوظ — افتح صفحة الخطة لبناء جدولك الأسبوعي.'}
+              </p>
+            </div>
+            <Link href="/plan" className="btn-filled shrink-0">
+              افتح خطتي الكاملة
+            </Link>
+          </section>
+        ) : (
+          <section aria-labelledby="start-plan-title" className="card-filled flex flex-wrap items-center justify-between gap-4 p-6">
+            <div>
+              <p className="text-label text-secondary-strong">خطة اليوم</p>
+              <h2 id="start-plan-title" className="font-display text-title mt-1 text-on-surface">
+                لم تبنِ خطتك الشخصية بعد
+              </h2>
+              <p className="mt-1 text-sm text-on-surface-variant">
+                أخبرنا بما يشغفك ووقتك اليومي لنرتّب لك دروسك ونقيس مستواك باختبار تشخيصي قصير.
+              </p>
+            </div>
+            <Link href="/start" className="btn-filled shrink-0">
+              ابدأ خطتك الشخصية
+            </Link>
+          </section>
+        )}
+
         <section aria-label="ملخص تقدمك" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile value={String(totals.pathsStarted)} label="مسارات بدأتها" />
           <StatTile

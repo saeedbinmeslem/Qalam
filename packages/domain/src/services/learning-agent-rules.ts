@@ -16,6 +16,7 @@
 
 import type { LearningPath } from '../entities/learning-path.js';
 import type { Lesson } from '../entities/lesson.js';
+import { getErrorCategoryLabel } from '../entities/exercise.js';
 import type { LearningEvent } from '../value-objects/learning-event.js';
 import { calculatePathProgress } from './path-progress.js';
 
@@ -70,21 +71,90 @@ function daysAgo(days: number): string {
   return days <= 10 ? `منذ ${days} أيام` : `منذ ${days} يومًا`;
 }
 
-/** أكثر درس متأخر عن موعد مراجعته (اجتاز اختباره ومرّ الفاصل المستحق بعد آخر نجاح) */
-function mostOverdueReview(attempts: readonly QuizAttempt[], now: number) {
+export interface DueReviewItem {
+  lessonId: string;
+  /** عدد الميلي ثانية منذ تجاوز الموعد المستحق */
+  overdueMs: number;
+  /** عدد الأيام المنقضية منذ آخر نجاح في اختبار هذا الدرس */
+  daysSince: number;
+  /** فاصل المراجعة المستحق (أحد قيم REVIEW_INTERVAL_DAYS) */
+  intervalDays: number;
+}
+
+/**
+ * يستخرج كل الدروس التي اجتاز المتعلم اختبارها وحان موعد مراجعتها المتباعدة، مرتّبة من الأشد تأخرًا أولًا.
+ * يُستخدم داخل وكيل التعلّم (لأكثر درس تأخرًا) وداخل خطة اليوم وتذكيرات البريد (بحد أقصى يومي مثل 3 دروس).
+ */
+export function listDueReviews(
+  path: LearningPath,
+  events: readonly LearningEvent[],
+  now: Date,
+  limit?: number,
+): DueReviewItem[] {
+  const inPath = new Set(path.modules.flatMap((m) => m.lessons.map((l) => l.id as string)));
+  const attempts = quizAttempts(events, inPath);
+  return collectDueReviews(attempts, now.getTime(), limit);
+}
+
+/** كل المراجعات المستحقة (مرتبة من الأشد تأخرًا) من محاولات مرتّبة زمنيًا */
+function collectDueReviews(attempts: readonly QuizAttempt[], now: number, limit?: number): DueReviewItem[] {
+  // نتجنّب اقتراح مراجعة متباعدة لدرس فشل آخر اختبار له (قاعدة إعادة الاختبار أولى)
+  const lastByLesson = new Map<string, QuizAttempt>();
   const passes = new Map<string, QuizAttempt[]>();
-  for (const a of attempts) if (a.percent >= QUIZ_PASS_PERCENT) passes.set(a.lessonId, [...(passes.get(a.lessonId) ?? []), a]);
-  let best: { lessonId: string; overdueMs: number; daysSince: number } | undefined;
+  for (const a of attempts) {
+    lastByLesson.set(a.lessonId, a);
+    if (a.percent >= QUIZ_PASS_PERCENT) passes.set(a.lessonId, [...(passes.get(a.lessonId) ?? []), a]);
+  }
+  const items: DueReviewItem[] = [];
   for (const [lessonId, list] of passes) {
+    const latestAttempt = lastByLesson.get(lessonId);
+    if (latestAttempt && latestAttempt.percent < QUIZ_PASS_PERCENT) continue;
     const days = new Set(list.map((a) => Math.floor(a.at / DAY_MS)));
-    const interval = REVIEW_INTERVAL_DAYS[Math.min(days.size, REVIEW_INTERVAL_DAYS.length) - 1]!;
+    const intervalDays = REVIEW_INTERVAL_DAYS[Math.min(days.size, REVIEW_INTERVAL_DAYS.length) - 1]!;
     const last = list[list.length - 1]!;
-    const overdueMs = now - (last.at + interval * DAY_MS);
-    if (overdueMs >= 0 && (!best || overdueMs > best.overdueMs)) {
-      best = { lessonId, overdueMs, daysSince: Math.floor((now - last.at) / DAY_MS) };
+    const overdueMs = now - (last.at + intervalDays * DAY_MS);
+    if (overdueMs >= 0) {
+      items.push({
+        lessonId,
+        overdueMs,
+        daysSince: Math.floor((now - last.at) / DAY_MS),
+        intervalDays,
+      });
     }
   }
-  return best;
+  items.sort((a, b) => b.overdueMs - a.overdueMs);
+  return typeof limit === 'number' ? items.slice(0, Math.max(0, limit)) : items;
+}
+
+interface CodeAttempt {
+  lessonId: string;
+  conceptId?: string;
+  verdict: string;
+  errorCategory?: string;
+  at: number;
+}
+
+function codeAttempts(events: readonly LearningEvent[], inPath: ReadonlySet<string>): CodeAttempt[] {
+  const attempts: CodeAttempt[] = [];
+  for (const e of events) {
+    if (e.type !== 'attempt_submitted' || e.payload['kind'] !== 'code') continue;
+    const lessonId = e.payload['lessonId'];
+    const verdict = e.payload['verdict'];
+    if (typeof lessonId !== 'string' || !inPath.has(lessonId) || typeof verdict !== 'string') continue;
+    attempts.push({
+      lessonId,
+      verdict,
+      ...(typeof e.payload['conceptId'] === 'string' ? { conceptId: e.payload['conceptId'] } : {}),
+      ...(typeof e.payload['errorCategory'] === 'string' ? { errorCategory: e.payload['errorCategory'] } : {}),
+      at: e.occurredAt.getTime(),
+    });
+  }
+  return attempts.sort((a, b) => a.at - b.at);
+}
+
+/** أكثر درس متأخر عن موعد مراجعته (اجتاز اختباره ومرّ الفاصل المستحق بعد آخر نجاح) */
+function mostOverdueReview(attempts: readonly QuizAttempt[], now: number): DueReviewItem | undefined {
+  return collectDueReviews(attempts, now, 1)[0];
 }
 
 export function decideNextStep(path: LearningPath, events: readonly LearningEvent[], now?: Date): AgentDecision | null {
@@ -92,6 +162,14 @@ export function decideNextStep(path: LearningPath, events: readonly LearningEven
   const byId = new Map<string, Lesson>(lessons.map((l) => [l.id as string, l]));
   const progress = calculatePathProgress(path, events);
   const attempts = quizAttempts(events, new Set(byId.keys()));
+  const practicalAttempts = codeAttempts(events, new Set(byId.keys()));
+
+  // فحص فشل التمارين العملية (PRD-15): آخر محاولة كود غير مقبولة تحفّز مراجعة مرتبطة بنوع الخطأ
+  const lastCodeByLesson = new Map<string, CodeAttempt>();
+  for (const a of practicalAttempts) lastCodeByLesson.set(a.lessonId, a);
+  const blockedCode = [...lastCodeByLesson.values()]
+    .filter((a) => a.verdict !== 'accepted')
+    .sort((a, b) => b.at - a.at)[0];
 
   // آخر محاولة فاشلة لم تُمسَح بنجاح لاحق على نفس الدرس: الأحدث أولًا
   const lastAttemptByLesson = new Map<string, QuizAttempt>();
@@ -101,6 +179,49 @@ export function decideNextStep(path: LearningPath, events: readonly LearningEven
     .sort((a, b) => b.at - a.at)[0];
 
   const tail = `${attempts.length}:${progress.completedCount}:${progress.skippedCount}`;
+
+  // إذا كانت أحدث محاولة متعثرة هي تمرين كود (وليس اختبارًا نظريًا أحدث منه)، يذكر الوكيل نوع الخطأ صراحةً
+  if (blockedCode && (!blocked || blockedCode.at > blocked.at)) {
+    const lesson = byId.get(blockedCode.lessonId)!;
+    let codeFailures = 0;
+    for (let i = practicalAttempts.length - 1; i >= 0; i--) {
+      const a = practicalAttempts[i]!;
+      if (a.lessonId !== blockedCode.lessonId) continue;
+      if (a.verdict === 'accepted') break;
+      codeFailures++;
+    }
+    const categoryLabel = getErrorCategoryLabel(blockedCode.errorCategory);
+    const errorPhrase = categoryLabel ? ` بسبب خطأ «${categoryLabel}»` : '';
+    const codeTail = `${tail}:c${practicalAttempts.length}`;
+
+    if (codeFailures >= 3) {
+      const here = path.findLesson(lesson.id);
+      const alternative = lessons.find((l) => {
+        const other = path.findLesson(l.id);
+        return other && here && other.course.id !== here.course.id && other.course.conceptId === here.course.conceptId;
+      });
+      if (alternative) {
+        return {
+          action: 'alternative_lesson',
+          lessonId: lesson.id as string,
+          alternativeLessonId: alternative.id as string,
+          consecutiveFailures: codeFailures,
+          reason: `لاحظنا تكرار تعثّرك في التمرين العملي لدرس «${lesson.title}»${errorPhrase} (${codeFailures} محاولات). جرّب الدرس البديل «${alternative.title}» على نفس المفهوم ثم أعد التمرين.`,
+          evidenceKey: `code_alt:${lesson.id}:${alternative.id}:${blockedCode.errorCategory ?? ''}:${codeTail}`,
+        };
+      }
+    }
+    return {
+      action: 'review_lesson',
+      lessonId: lesson.id as string,
+      consecutiveFailures: codeFailures,
+      reason:
+        codeFailures >= 2
+          ? `لاحظنا تكرار تعثّرك في التمرين العملي لدرس «${lesson.title}»${errorPhrase} (${codeFailures} محاولات). راجع الدرس ثم أعد المحاولة.`
+          : `لم يجتز تمرينك العملي لدرس «${lesson.title}» كل الاختبارات${errorPhrase}. راجع نقطة الدرس وأعد التمرين.`,
+      evidenceKey: `code_review:${lesson.id}:${blockedCode.errorCategory ?? ''}:${codeTail}`,
+    };
+  }
 
   if (blocked) {
     const lesson = byId.get(blocked.lessonId)!;

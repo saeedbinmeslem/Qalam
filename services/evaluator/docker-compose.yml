@@ -1,0 +1,15 @@
+services:
+  evaluator:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - EVALUATOR_TOKEN=${EVALUATOR_TOKEN:-}
+      - EVALUATOR_CPP_IMAGE=gcc:14
+      - EVALUATOR_PYTHON_IMAGE=python:3.12-slim
+    volumes:
+      # Required so the evaluator spawns isolated sibling sandbox containers (--network=none, --pids-limit=1).
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp:/tmp
+    restart: unless-stopped

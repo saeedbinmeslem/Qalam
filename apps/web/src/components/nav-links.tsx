@@ -15,10 +15,17 @@ export interface NavItem {
   label: string;
   /** وسم قصير بجانب العنوان (مثل «قريبًا») */
   badge?: string;
+  /** مسارات فرعية تفعّل هذا الرابط الرئيسي في الترويسة (مثل /library تحت «استكشف») */
+  matchPrefixes?: string[];
 }
 
-function isActive(pathname: string, href: string): boolean {
-  return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
+function matchesPrefix(pathname: string, prefix: string): boolean {
+  return prefix === '/' ? pathname === '/' : pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+export function isNavItemActive(pathname: string, item: Pick<NavItem, 'href' | 'matchPrefixes'>): boolean {
+  const prefixes = item.matchPrefixes && item.matchPrefixes.length > 0 ? item.matchPrefixes : [item.href];
+  return prefixes.some((prefix) => matchesPrefix(pathname, prefix));
 }
 
 export function NavLinks({ items, children }: { items: NavItem[]; children?: ReactNode }) {
@@ -52,7 +59,7 @@ export function NavLinks({ items, children }: { items: NavItem[]; children?: Rea
           <Link
             key={item.href}
             href={item.href}
-            aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+            aria-current={isNavItemActive(pathname, item) ? 'page' : undefined}
             className="nav-item gap-2"
           >
             {item.label}
@@ -103,7 +110,7 @@ export function NavLinks({ items, children }: { items: NavItem[]; children?: Rea
               <Link
                 key={item.href}
                 href={item.href}
-                aria-current={isActive(pathname, item.href) ? 'page' : undefined}
+                aria-current={isNavItemActive(pathname, item) ? 'page' : undefined}
                 className="drawer-item"
                 style={{ '--i': i } as React.CSSProperties}
               >

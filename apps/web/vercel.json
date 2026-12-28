@@ -1,4 +1,10 @@
 {
   "installCommand": "cd ../.. && npm install",
-  "buildCommand": "cd ../.. && npx tsc --build && cd apps/web && npx next build"
+  "buildCommand": "cd ../.. && npx tsc --build && cd apps/web && npx next build",
+  "crons": [
+    {
+      "path": "/api/cron/reminders",
+      "schedule": "0 7 * * *"
+    }
+  ]
 }

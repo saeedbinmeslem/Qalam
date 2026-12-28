@@ -15,6 +15,8 @@ import {
   SubmitDiagnosticUseCase,
   type ConceptRepositoryPort,
   GetLearningPathUseCase,
+  GetExerciseUseCase,
+  GetLessonPositionUseCase,
   GetLessonQuizUseCase,
   StartOnboardingUseCase,
   AskLessonUseCase,
@@ -30,35 +32,54 @@ import {
   GetLessonUseCase,
   GetPathProgressUseCase,
   GetQuizAttemptResultUseCase,
+  GetReminderPreferencesUseCase,
   ListLessonQuizAttemptsUseCase,
   LearningAgent,
+  ListExercisesUseCase,
   ListLearningPathsUseCase,
   RecordLearningEventUseCase,
+  SaveLessonPositionUseCase,
+  SendStudyRemindersUseCase,
+  SubmitExerciseAttemptUseCase,
   SubmitQuizUseCase,
+  UpdateReminderPreferencesUseCase,
+  type CodeEvaluatorPort,
   type EventReaderPort,
   type EventRecorderPort,
+  type ExerciseRepositoryPort,
   type PathRepositoryPort,
   type QuestionRepositoryPort,
+  type ReminderPreferencesPort,
 } from '@qalam/application';
 import {
+  FakeNotifier,
+  HttpCodeEvaluator,
   InMemoryConceptRepository,
   InMemoryEventRecorder,
+  InMemoryExerciseRepository,
   InMemoryPathRepository,
   InMemoryQuestionRepository,
+  InMemoryReminderPreferencesRepository,
+  InMemoryTranscriptStore,
   PublishedPathRepository,
   FileSnapshotStore,
+  ResendNotifier,
   takeSnapshot,
   SupabaseConceptRepository,
   SupabaseEventReader,
+  SupabaseExerciseRepository,
   SupabaseQuestionRepository,
   SupabaseEventRecorder,
   SupabasePathRepository,
+  SupabaseReminderPreferencesRepository,
+  SupabaseTranscriptStore,
   createInitialSeedPath,
   randomIdGenerator,
   systemClock,
   type SupabaseDataClient,
   type SupabaseInsertClient,
 } from '@qalam/infrastructure';
+import type { TranscriptStorePort } from '@qalam/application';
 import { join } from 'node:path';
 import { createSupabaseServerClient, isSupabaseConfigured } from './auth';
 import { getAgentLlmClient, getPlanLlmClient } from './llm';
@@ -99,6 +120,17 @@ export interface Container {
   getConceptDetail: GetConceptDetailUseCase;
   getLearnerDashboard: GetLearnerDashboardUseCase;
   getStudentAchievements: GetStudentAchievementsUseCase;
+  /** تفضيلات تذكيرات البريد والملخص الأسبوعي */
+  getReminderPreferences: GetReminderPreferencesUseCase;
+  updateReminderPreferences: UpdateReminderPreferencesUseCase;
+  /** مزامنة موضع مشاهدة الدرس عبر أجهزة المتعلم (PRD-12) */
+  saveLessonPosition: SaveLessonPositionUseCase;
+  getLessonPosition: GetLessonPositionUseCase;
+  /** التمارين العملية البرمجية (PRD-15 — Python & C++) */
+  listExercises: ListExercisesUseCase;
+  getExercise: GetExerciseUseCase;
+  submitExerciseAttempt: SubmitExerciseAttemptUseCase;
+  evaluatorConfigured: boolean;
 }
 
 function assemble(
@@ -106,6 +138,10 @@ function assemble(
   events: EventRecorderPort & EventReaderPort,
   questions: QuestionRepositoryPort,
   concepts: ConceptRepositoryPort,
+  reminders: ReminderPreferencesPort,
+  transcriptStore: TranscriptStorePort,
+  exercises: ExerciseRepositoryPort,
+  evaluator: CodeEvaluatorPort,
 ): Container {
   const publishedPaths = new PublishedPathRepository(paths);
   const diagnosticDeps = { paths: publishedPaths, questions, concepts };
@@ -119,11 +155,19 @@ function assemble(
   const planDeps = { paths: publishedPaths, events, clock: systemClock, llm: getPlanLlmClient(), concepts };
   return {
     // السؤال: نماذج خفيفة أولًا، وإجمالي 120ث (تحت maxDuration لصفحة الدرس) ليبقى الردّ مفتوحًا لدقيقتين عند البطء
-    askLesson: new AskLessonUseCase({ paths: publishedPaths, llm: getPlanLlmClient(120000, { fast: true }) }),
+    askLesson: new AskLessonUseCase({
+      paths: publishedPaths,
+      llm: getPlanLlmClient(120000, { fast: true }),
+      events,
+      recorder: events,
+      clock: systemClock,
+      questions,
+      transcriptStore,
+    }),
     startOnboarding: new StartOnboardingUseCase(planDeps),
     // صياغة العناوين تجري في الخلفية، فمهلتها أطول من مهلة اختيار المسار
     buildPersonalPlan: new BuildPersonalPlanUseCase({ ...planDeps, llm: getPlanLlmClient(100000) }),
-    getPersonalPlan: new GetPersonalPlanUseCase(planDeps),
+    getPersonalPlan: new GetPersonalPlanUseCase({ ...planDeps, recorder: events }),
     listPlanHistory: new ListPlanHistoryUseCase(planDeps),
     restorePlanVersion: new RestorePlanVersionUseCase(planDeps),
     deletePlanVersion: new DeletePlanVersionUseCase(planDeps),
@@ -150,6 +194,21 @@ function assemble(
     getConceptDetail: new GetConceptDetailUseCase(concepts, publishedPaths),
     getLearnerDashboard: new GetLearnerDashboardUseCase(publishedPaths, events, learningAgent),
     getStudentAchievements: new GetStudentAchievementsUseCase(publishedPaths, events, concepts, systemClock),
+    getReminderPreferences: new GetReminderPreferencesUseCase(reminders),
+    updateReminderPreferences: new UpdateReminderPreferencesUseCase(reminders, systemClock),
+    saveLessonPosition: new SaveLessonPositionUseCase({ paths: publishedPaths, events, clock: systemClock }),
+    getLessonPosition: new GetLessonPositionUseCase({ paths: publishedPaths, events }),
+    listExercises: new ListExercisesUseCase(exercises),
+    getExercise: new GetExerciseUseCase(exercises),
+    submitExerciseAttempt: new SubmitExerciseAttemptUseCase({
+      exercises,
+      evaluator,
+      recorder: events,
+      clock: systemClock,
+      ids: randomIdGenerator,
+      agent: learningAgent,
+    }),
+    evaluatorConfigured: evaluator.configured,
   };
 }
 
@@ -159,6 +218,8 @@ export interface LocalStore {
   concepts: InMemoryConceptRepository;
   questions: InMemoryQuestionRepository;
   events: InMemoryEventRecorder;
+  reminders: InMemoryReminderPreferencesRepository;
+  exercises: InMemoryExerciseRepository;
 }
 
 // على globalThis لأن Next في وضع التطوير قد يحمّل الوحدة أكثر من مرة (صفحات وإجراءات الخادم)
@@ -191,6 +252,8 @@ async function buildLocal(): Promise<LocalStore> {
   store.concepts = new InMemoryConceptRepository(persist);
   store.questions = new InMemoryQuestionRepository(persist);
   store.events = new InMemoryEventRecorder(persist);
+  store.reminders = new InMemoryReminderPreferencesRepository();
+  store.exercises = new InMemoryExerciseRepository();
 
   const saved = file.load();
   if (saved) {
@@ -214,12 +277,16 @@ export function getLocalStore(): Promise<LocalStore> {
 }
 
 export async function getContainer(): Promise<Container> {
+  const evaluator = new HttpCodeEvaluator({
+    baseUrl: process.env.EVALUATOR_URL,
+    token: process.env.EVALUATOR_TOKEN,
+  });
   if (isSupabaseConfigured()) {
     // عميل لكل طلب لأن الجلسة (RLS) مرتبطة بملفات ارتباط الطلب
     const client = await createSupabaseServerClient();
     const recorder = new SupabaseEventRecorder(client as unknown as SupabaseInsertClient);
     const reader = new SupabaseEventReader(client as unknown as SupabaseDataClient);
-    // الأسئلة بمفتاح الخدمة على الخادم فقط: التصحيح هنا ولا تصل الإجابات الصحيحة للمتصفح قبل التسليم
+    // الأسئلة والتمارين بمفتاح الخدمة على الخادم فقط: التصحيح هنا ولا تصل الإجابات/الحالات المخفية للمتصفح
     return assemble(
       new SupabasePathRepository(client as unknown as SupabaseDataClient),
       {
@@ -228,8 +295,56 @@ export async function getContainer(): Promise<Container> {
       },
       new SupabaseQuestionRepository(getServiceClient()),
       new SupabaseConceptRepository(client as unknown as SupabaseDataClient),
+      new SupabaseReminderPreferencesRepository(client as unknown as SupabaseDataClient),
+      new SupabaseTranscriptStore(getServiceClient()),
+      new SupabaseExerciseRepository(getServiceClient()),
+      evaluator,
     );
   }
   const local = await getLocalStore();
-  return assemble(local.paths, local.events, local.questions, local.concepts);
+  return assemble(
+    local.paths,
+    local.events,
+    local.questions,
+    local.concepts,
+    local.reminders,
+    new InMemoryTranscriptStore(),
+    local.exercises,
+    evaluator,
+  );
+}
+
+/** مشغّل تذكيرات البريد لمسار Cron اليومي: يستخدم مفتاح الخدمة على الخادم وResend عند توفر مفاتيحه */
+export async function getReminderRunner(): Promise<SendStudyRemindersUseCase> {
+  const apiKey = process.env.RESEND_API_KEY?.trim() ?? '';
+  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim() ?? '';
+  const notifier = apiKey && fromEmail ? new ResendNotifier({ apiKey, fromEmail }) : new FakeNotifier();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://qalam.app';
+
+  if (isSupabaseConfigured()) {
+    const client = getServiceClient();
+    const recorder = new SupabaseEventRecorder(client as unknown as SupabaseInsertClient);
+    const reader = new SupabaseEventReader(client);
+    return new SendStudyRemindersUseCase({
+      preferences: new SupabaseReminderPreferencesRepository(client),
+      paths: new PublishedPathRepository(new SupabasePathRepository(client)),
+      events: {
+        record: (event) => recorder.record(event),
+        listByUser: (userId, types) => reader.listByUser(userId, types),
+      },
+      notifier,
+      clock: systemClock,
+      siteUrl,
+    });
+  }
+
+  const local = await getLocalStore();
+  return new SendStudyRemindersUseCase({
+    preferences: local.reminders,
+    paths: new PublishedPathRepository(local.paths),
+    events: local.events,
+    notifier,
+    clock: systemClock,
+    siteUrl,
+  });
 }

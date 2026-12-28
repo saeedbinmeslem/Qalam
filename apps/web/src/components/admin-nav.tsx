@@ -10,6 +10,8 @@ import { usePathname } from 'next/navigation';
 const items = [
   { href: '/admin', label: 'المسارات', match: (p: string) => p === '/admin' || p.startsWith('/admin/paths') },
   { href: '/admin/concepts', label: 'المفاهيم', match: (p: string) => p.startsWith('/admin/concepts') },
+  { href: '/admin/exercises', label: 'التمارين العملية', match: (p: string) => p.startsWith('/admin/exercises') },
+  { href: '/admin/impact', label: 'قياس الأثر', match: (p: string) => p.startsWith('/admin/impact') },
 ];
 
 export function AdminNav() {

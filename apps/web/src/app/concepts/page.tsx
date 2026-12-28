@@ -4,6 +4,7 @@
  * تفتح صفحته لعرض كورساته. لا دروس هنا حتى لا تزدحم الخريطة. بلا منطق عمل.
  */
 import Link from 'next/link';
+import { EXPLORE_TABS, SectionTabs } from '../../components/section-tabs';
 import { EmptyState, PageHeader, pageWidth } from '../../components/ui';
 import { getContainer } from '../../composition/container';
 
@@ -23,11 +24,12 @@ export default async function ConceptsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="المفاهيم"
+        eyebrow="استكشف"
         title="خريطة المفاهيم"
         description="كل مفهوم في مكان مستواه. اختر مفهومًا لترى كورساته ومتطلباته السابقة."
         crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'خريطة المفاهيم' }]}
       />
+      <SectionTabs tabs={EXPLORE_TABS} activeHref="/concepts" label="أقسام الاستكشاف" />
 
       <div className={`${pageWidth} pt-10`}>
         {map.total === 0 ? (

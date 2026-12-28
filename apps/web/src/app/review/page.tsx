@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { QUIZ_PASS_PERCENT } from '@qalam/domain';
 import { getAuth } from '../../composition/auth';
 import { getContainer } from '../../composition/container';
+import { PRACTICE_TABS, SectionTabs } from '../../components/section-tabs';
 import { EmptyState, PageHeader, pageWidth } from '../../components/ui';
 
 export const dynamic = 'force-dynamic';
@@ -23,12 +24,15 @@ const actionLabels = {
 export default async function ReviewPage() {
   const user = await (await getAuth()).getCurrentUser.execute();
   const header = (
-    <PageHeader
-      eyebrow="المراجعة"
-      title="راجع قبل أن تنسى"
-      description="المشاهدة لا تعني الفهم ولا الحفظ. هنا ما يقترح الوكيل أن تعود إليه، وكل اقتراح بسببه."
-      crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'المراجعة' }]}
-    />
+    <>
+      <PageHeader
+        eyebrow="تدرّب"
+        title="راجع قبل أن تنسى"
+        description="المشاهدة لا تعني الفهم ولا الحفظ. هنا ما يقترح الوكيل أن تعود إليه، وكل اقتراح بسببه."
+        crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'المراجعة' }]}
+      />
+      <SectionTabs tabs={PRACTICE_TABS} activeHref="/review" label="أقسام التدريب" />
+    </>
   );
 
   if (!user) {

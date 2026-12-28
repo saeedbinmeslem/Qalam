@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { getAuth } from '../../composition/auth';
 import { getContainer } from '../../composition/container';
+import { EXPLORE_TABS, SectionTabs } from '../../components/section-tabs';
 import { EmptyState, PageHeader, PathCard, pageWidth } from '../../components/ui';
 
 export const dynamic = 'force-dynamic';
@@ -42,11 +43,12 @@ export default async function PathsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        eyebrow="المسارات"
+        eyebrow="استكشف"
         title="اختر مسار تعلّمك"
         description="كل مسار ترتيب كامل من الأساس إلى الهدف، دروسه مقاطع محددة من مصادر عربية موثوقة، وكل درس يُراجَع بشريًا."
         crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'المسارات' }]}
       />
+      <SectionTabs tabs={EXPLORE_TABS} activeHref="/paths" label="أقسام الاستكشاف" />
 
       <div className={`${pageWidth} pt-8`}>
         <form action="/paths" role="search" className="flex flex-wrap items-center gap-3">

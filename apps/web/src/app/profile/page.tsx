@@ -8,11 +8,17 @@ import { getAuth } from '../../composition/auth';
 import { getContainer } from '../../composition/container';
 import { SignOutDialog } from '../../components/sign-out-dialog';
 import { EmptyState, PageHeader, StatTile, pageWidth } from '../../components/ui';
+import { updateReminderPreferencesAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'حسابي — قلم' };
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string }>;
+}) {
+  const { saved } = await searchParams;
   const user = await (await getAuth()).getCurrentUser.execute();
   if (!user) {
     return (
@@ -30,8 +36,11 @@ export default async function ProfilePage() {
     );
   }
 
-  const { getLearnerDashboard } = await getContainer();
-  const { totals } = await getLearnerDashboard.execute({ userId: user.id });
+  const { getLearnerDashboard, getReminderPreferences } = await getContainer();
+  const [{ totals }, reminderPrefs] = await Promise.all([
+    getLearnerDashboard.execute({ userId: user.id }),
+    getReminderPreferences.execute({ userId: user.id, email: user.email }),
+  ]);
 
   return (
     <>
@@ -79,6 +88,55 @@ export default async function ProfilePage() {
           </span>
           <span aria-hidden="true" className="text-primary">←</span>
         </Link>
+
+        <section aria-labelledby="reminders-title" className="card-outlined space-y-4 p-6">
+          <div>
+            <h2 id="reminders-title" className="font-display text-title text-on-surface">
+              تذكيرات البريد الإلكتروني
+            </h2>
+            <p className="mt-1 text-sm text-on-surface-variant">
+              اختيارية بالكامل: لا نرسل أكثر من تذكير واحد كل 48 ساعة، ويمكنك إيقافها في أي وقت.
+            </p>
+          </div>
+          {saved === 'reminders' ? (
+            <p role="status" className="rounded-md bg-secondary-container px-4 py-3 text-sm text-on-secondary-container">
+              تم حفظ تفضيلات التذكير بنجاح.
+            </p>
+          ) : null}
+          <form action={updateReminderPreferencesAction} className="space-y-4">
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                name="remindersEnabled"
+                defaultChecked={reminderPrefs.remindersEnabled}
+                className="mt-1 size-4 accent-primary"
+              />
+              <span>
+                <span className="block font-medium text-on-surface">تذكيرات المراجعة المتباعدة والعودة بعد الانقطاع</span>
+                <span className="block text-sm text-on-surface-variant">
+                  نرسل لك رسالة مختصرة عند استحقاق مراجعة مهمة أو بعد غياب 3 أيام أو أكثر.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                name="weeklyDigestEnabled"
+                defaultChecked={reminderPrefs.weeklyDigestEnabled}
+                className="mt-1 size-4 accent-primary"
+              />
+              <span>
+                <span className="block font-medium text-on-surface">الملخص الأسبوعي للتقدّم</span>
+                <span className="block text-sm text-on-surface-variant">
+                  عدد الدروس المكتملة، المفاهيم المتقنة، متوسط الاختبارات، وخطوتك القادمة.
+                </span>
+              </span>
+            </label>
+            <button type="submit" className="btn-filled btn-sm">
+              حفظ تفضيلات التذكير
+            </button>
+          </form>
+        </section>
 
         <p className="text-sm text-on-surface-variant">
           نخزّن بريدك وأحداث تعلّمك فقط. التفاصيل في{' '}

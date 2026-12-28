@@ -10,21 +10,28 @@ import {
   AddLessonUseCase,
   AddModuleUseCase,
   AddQuestionUseCase,
+  AdminListExercisesUseCase,
   ApproveLessonQuestionsUseCase,
   ApproveLessonsUseCase,
   ApproveQuestionUseCase,
   ApproveQuizzesUseCase,
   CountCourseTranscriptsUseCase,
   CountDraftQuestionsUseCase,
+  DeleteExerciseUseCase,
   FetchCourseTranscriptsUseCase,
   CheckAdminUseCase,
   CreateUploadTicketUseCase,
   DeleteQuestionUseCase,
   DraftLessonNotesUseCase,
   EnrichPathUseCase,
+  ExportImpactCsvUseCase,
   FinishBackgroundJobUseCase,
+  GetImpactReportUseCase,
   ListBackgroundJobsUseCase,
   ReportJobProgressUseCase,
+  SaveExerciseUseCase,
+  SaveStudyParticipantUseCase,
+  SetExerciseStatusUseCase,
   StartBackgroundJobUseCase,
   TranslateLessonTitlesUseCase,
   type BackgroundJobPort,
@@ -68,16 +75,20 @@ import {
 import { AdminPolicy } from '@qalam/domain';
 import {
   CloudinaryUploadSigner,
+  InMemoryAdminAnalyticsRepository,
   InMemoryBackgroundJobRepository,
   InMemoryTranscriptStore,
+  SupabaseAdminAnalyticsRepository,
   SupabaseBackgroundJobRepository,
   SupabaseConceptRepository,
+  SupabaseExerciseRepository,
   SupabasePathRepository,
   SupabaseQuestionRepository,
   SupabaseTranscriptStore,
   YouTubePlaylistCatalog,
   YoutubeTranscriptSource,
   randomIdGenerator,
+  systemClock,
 } from '@qalam/infrastructure';
 import { getAuth, isSupabaseConfigured } from './auth';
 import { getLocalStore } from './container';
@@ -207,6 +218,15 @@ export interface AdminContainer {
   publishCourse: PublishCourseUseCase;
   publishModule: PublishModuleUseCase;
   publishLesson: PublishLessonUseCase;
+  /** لوحة قياس الأثر للمدير فقط (PRD-16) */
+  getImpactReport: GetImpactReportUseCase;
+  saveStudyParticipant: SaveStudyParticipantUseCase;
+  exportImpactCsv: ExportImpactCsvUseCase;
+  /** إدارة التمارين العملية (PRD-15 — Python & C++) */
+  listExercises: AdminListExercisesUseCase;
+  saveExercise: SaveExerciseUseCase;
+  setExerciseStatus: SetExerciseStatusUseCase;
+  deleteExercise: DeleteExerciseUseCase;
 }
 
 export async function getAdminContainer(): Promise<AdminContainer> {
@@ -214,6 +234,15 @@ export async function getAdminContainer(): Promise<AdminContainer> {
   const deps = await buildDeps();
   const jobDeps = { ...deps, jobs: buildJobs() };
   const transcriptDeps = { ...deps, transcriptSource, transcriptStore: buildTranscriptStore() };
+  const local = isSupabaseConfigured() ? null : await getLocalStore();
+  const analytics = isSupabaseConfigured()
+    ? new SupabaseAdminAnalyticsRepository(getServiceClient())
+    : new InMemoryAdminAnalyticsRepository(local!.events);
+  const exercises = isSupabaseConfigured()
+    ? new SupabaseExerciseRepository(getServiceClient())
+    : local!.exercises;
+  const impactDeps = { ...deps, analytics, clock: systemClock };
+  const exerciseDeps = { policy: deps.policy, ids: deps.ids, exercises };
   return {
     actor,
     checkAdmin: new CheckAdminUseCase(deps),
@@ -276,5 +305,12 @@ export async function getAdminContainer(): Promise<AdminContainer> {
     publishCourse: new PublishCourseUseCase(deps),
     publishModule: new PublishModuleUseCase(deps),
     publishLesson: new PublishLessonUseCase(deps),
+    getImpactReport: new GetImpactReportUseCase(impactDeps),
+    saveStudyParticipant: new SaveStudyParticipantUseCase(impactDeps),
+    exportImpactCsv: new ExportImpactCsvUseCase(impactDeps),
+    listExercises: new AdminListExercisesUseCase(exerciseDeps),
+    saveExercise: new SaveExerciseUseCase(exerciseDeps),
+    setExerciseStatus: new SetExerciseStatusUseCase(exerciseDeps),
+    deleteExercise: new DeleteExerciseUseCase(exerciseDeps),
   };
 }

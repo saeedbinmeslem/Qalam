@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { LessonThumb } from '../../components/cover-art';
 import { formatDuration } from '../../components/format';
+import { EXPLORE_TABS, SectionTabs } from '../../components/section-tabs';
 import { EmptyState, PageHeader, pageWidth } from '../../components/ui';
 import { getContainer } from '../../composition/container';
 
@@ -29,11 +30,12 @@ export default async function LibraryPage({
   return (
     <>
       <PageHeader
-        eyebrow="المكتبة"
+        eyebrow="استكشف"
         title="مكتبة الدروس"
         description="كل الدروس في مكان واحد. كل درس مقطع محدد من فيديو أصلي، واسم القناة ظاهر دائمًا."
         crumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'مكتبة الدروس' }]}
       />
+      <SectionTabs tabs={EXPLORE_TABS} activeHref="/library" label="أقسام الاستكشاف" />
 
       <div className={`${pageWidth} grid gap-8 pt-8 lg:grid-cols-[16rem_1fr]`}>
         <form action="/library" role="search" className="card-filled h-fit space-y-5 p-5">

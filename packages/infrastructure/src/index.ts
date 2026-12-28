@@ -32,3 +32,8 @@ export * from './youtube/youtube-playlist-catalog.js';
 export * from './youtube/youtube-transcript-source.js';
 export * from './persistence/in-memory-transcript.store.js';
 export * from './persistence/supabase-transcript.store.js';
+export * from './notifications/resend-notifier.js';
+export * from './persistence/reminder-preferences.repository.js';
+export * from './persistence/admin-analytics.repository.js';
+export * from './evaluator-client/http-code-evaluator.js';
+export * from './persistence/exercise.repository.js';

@@ -136,8 +136,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     );
   }
 
-  const { goal, plan, progress, next, history, revisions, catalog } = view;
+  const { goal, plan, agenda, progress, next, history, revisions, catalog } = view;
   const currentWeek = plan?.today?.week;
+  const easedSet = new Set(agenda.suggestedTodayLessonIds);
   return (
     <>
       <PageHeader
@@ -179,17 +180,80 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           ) : null}
         </section>
 
-        {plan?.today ? (
-          <section aria-labelledby="today-h" className="card-filled space-y-3 p-5">
+        {plan?.today || agenda.dueReviews.length > 0 || agenda.isReturningAfterBreak ? (
+          <section aria-labelledby="today-h" className="card-filled space-y-4 p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="today-h" className="font-display text-title text-on-surface">
                 خطة اليوم
               </h2>
-              <p className="text-sm text-on-surface-variant">
-                الأسبوع {plan.today.week} · اليوم {plan.today.day} · نحو {plan.today.minutes} دقيقة
-              </p>
+              {plan?.today ? (
+                <p className="text-sm text-on-surface-variant">
+                  الأسبوع {plan.today.week} · اليوم {plan.today.day} · نحو{' '}
+                  {plan.today.minutes + agenda.reviewMinutes} دقيقة
+                </p>
+              ) : null}
             </div>
-            <HourList pathId={goal.pathId} hours={plan.today.hours} lessons={plan.today.lessons} />
+
+            {agenda.isReturningAfterBreak && agenda.returnMessage ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-outline-variant border-s-4 border-s-secondary bg-surface-container-lowest p-4"
+              >
+                <p className="text-sm text-on-surface">{agenda.returnMessage}</p>
+                <form action={rebuildPlanAction}>
+                  <button type="submit" className="btn-outlined btn-sm shrink-0">
+                    أعد جدولة خطتي
+                  </button>
+                </form>
+              </div>
+            ) : null}
+
+            {agenda.dueReviews.length > 0 ? (
+              <div className="rounded-md border border-outline-variant border-s-4 border-s-highlighter bg-surface-container-lowest p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-display text-base font-semibold text-on-surface">
+                    ابدأ بهذه المراجعة (نحو {agenda.reviewMinutes} دقائق)
+                  </p>
+                  <span className="chip chip-ai">مراجعة متباعدة</span>
+                </div>
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  ثبّت ما تعلّمته سابقًا قبل الانتقال للدرس الجديد.
+                </p>
+                <ul className="mt-3 divide-y divide-outline-variant">
+                  {agenda.dueReviews.map((review) => (
+                    <li key={review.lessonId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <Link
+                        href={`/paths/${goal.pathId}/lessons/${review.lessonId}`}
+                        className="font-medium text-on-surface hover:text-primary hover:underline"
+                      >
+                        {review.lessonTitle}
+                      </Link>
+                      <span className="text-xs text-on-surface-variant">
+                        {review.daysSince === 1
+                          ? 'منذ يوم'
+                          : review.daysSince === 2
+                            ? 'منذ يومين'
+                            : review.daysSince <= 10
+                              ? `منذ ${review.daysSince} أيام`
+                              : `منذ ${review.daysSince} يومًا`}{' '}
+                        · ~{review.estimatedMinutes} د
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {plan?.today ? (
+              <>
+                {agenda.isReturningAfterBreak && easedSet.size > 0 ? (
+                  <p className="text-xs text-on-surface-variant">
+                    نقترح اليوم الاكتفاء بدرس واحد فقط للعودة الهادئة (مُميَّز ضمن قائمة اليوم أدناه).
+                  </p>
+                ) : null}
+                <HourList pathId={goal.pathId} hours={plan.today.hours} lessons={plan.today.lessons} />
+              </>
+            ) : null}
           </section>
         ) : null}
 

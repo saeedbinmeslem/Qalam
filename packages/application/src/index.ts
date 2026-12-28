@@ -60,3 +60,20 @@ export * from './agent/decision-explanation.js';
 export * from './agent/learning-agent.js';
 export * from './use-cases/personal-plan.usecases.js';
 export * from './use-cases/ask-lesson.usecase.js';
+
+// التذكيرات البريدية الاستباقية
+export * from './ports/notifier.port.js';
+export * from './ports/reminder-preferences.port.js';
+export * from './use-cases/reminders.usecases.js';
+
+// قياس الأثر للمدير فقط (PRD-16)
+export * from './ports/admin-analytics.port.js';
+export * from './use-cases/admin/admin-impact.usecases.js';
+
+// مزامنة موضع مشاهدة الدرس عبر الحساب (PRD-12)
+export * from './use-cases/lesson-position.usecases.js';
+
+// التمارين العملية البرمجية ومحرّك التقييم (PRD-15 — Python & C++)
+export * from './ports/code-evaluator.port.js';
+export * from './ports/exercise-repository.port.js';
+export * from './use-cases/exercise.usecases.js';

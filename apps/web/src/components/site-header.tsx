@@ -6,15 +6,12 @@ import { NavLinks, type NavItem } from './nav-links';
 import { SignOutDialog } from './sign-out-dialog';
 import { ThemeToggle } from './theme-toggle';
 
-/** أقسام المنصة بالترتيب الذي يتعلم به المتعلم: اكتشف، ادرس، افهم، طبّق، تابع، وأنجز */
+/** أربع مساحات واضحة توافق دورة المتعلم اليومية: اليوم، استكشف، تدرّب، وتقدّمي */
 export const primaryNav: NavItem[] = [
-  { href: '/paths', label: 'المسارات' },
-  { href: '/library', label: 'مكتبة الدروس' },
-  { href: '/concepts', label: 'خريطة المفاهيم' },
-  { href: '/practice', label: 'التمارين', badge: 'قريبًا' },
-  { href: '/plan', label: 'خطتي' },
-  { href: '/dashboard', label: 'تعلّمي' },
-  { href: '/achievements', label: 'إنجازاتي' },
+  { href: '/dashboard', label: 'اليوم', matchPrefixes: ['/dashboard', '/plan'] },
+  { href: '/paths', label: 'استكشف', matchPrefixes: ['/paths', '/library', '/concepts'] },
+  { href: '/review', label: 'تدرّب', matchPrefixes: ['/review', '/practice'] },
+  { href: '/achievements', label: 'تقدّمي', matchPrefixes: ['/achievements', '/profile/plans'] },
 ];
 
 export async function SiteHeader() {
