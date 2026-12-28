@@ -1096,3 +1096,27 @@ Qalam/
   - تشغيل `services/evaluator` عبر Docker (`gcc:14` و`python:3.12-slim`) وضبط `EVALUATOR_URL` و`EVALUATOR_TOKEN` (`PRD-15`) واختبار حالات العزل (حلقة لا نهائية، ذاكرة، Fork Bomb).
   - فحص بصري/تفاعلي حي في المتصفح (سطح مكتب وجوال، فاتح وداكن، مع مصادقة Supabase ومزوّد LLM فعلي).
   - ملاحظة متابعة قائمة من الخطوة 39: `UpdateCourseUseCase` لا يحدّث `quiz_questions.concept_id` عند نقل كورس إلى مفهوم آخر.
+
+## الخطوة 47: التحقق الحي من Supabase، إصلاحات الإنتاج الحرجة، زرع التمارين، وفحص المتصفح (2026-12-28)
+- **التحقق من قاعدة Supabase الحية:**
+  - تأكيد وجود الجداول الجديدة بعد تشغيل المالك للهجرات `010–013`: `reminder_preferences` (`0`)، `study_participants` (`0`)، `exercises` (كانت `0`)، و`learning_events` (**`1008` صفوف!**).
+  - زرع تمرينَين معتمدَين مربوطَين بدروس منشورة حقيقية:
+    - `ex-py-variables-sum` (`Python`) ← `#6 كورس بايثون بالعربي | المتغيرات` (`les-a339b020`, `concept-3391fcc6`, `path-8a35d0c0`).
+    - `ex-cpp-is-prime` (`C++`) ← `التحقق من العدد الأولي` (`les-6ba51310`, `concept-962f98e6`, `path-80825beb`).
+- **إصلاحات حرجة مكتشفة أثناء الفحص:**
+  1. **متابعة الخطوة 39 (`UpdateCourseUseCase`):** إضافة `QuizQuestion.withConceptId` في [`quiz-question.ts`](file:///d:/my-projects/Qalam/packages/domain/src/entities/quiz-question.ts) وتحديث [`admin-paths.usecases.ts`](file:///d:/my-projects/Qalam/packages/application/src/use-cases/admin/admin-paths.usecases.ts) لمزامنة `quiz_questions.concept_id` عند نقل كورس لمفهوم جديد مع الحفاظ على `status === 'approved'` (+ اختبار وحدة في `admin.usecases.test.ts`).
+  2. **حد PostgREST (1000 صف):** تحديث [`admin-analytics.repository.ts`](file:///d:/my-projects/Qalam/packages/infrastructure/src/persistence/admin-analytics.repository.ts) لتقسيم قراءة `learning_events` بـ `.range()` (صفحات من 1000 صف) حتى لا يقتطع `/admin/impact` الأحداث بعد الصف 1000 (+ اختبار وحدة في `admin-analytics.repository.test.ts`).
+  3. **خطأ بناء Next.js 15 / Vercel:** نقل `isAuthorizedCronRequest` من `api/cron/reminders/route.ts` إلى [`auth.ts`](file:///d:/my-projects/Qalam/apps/web/src/app/api/cron/reminders/auth.ts) وتحديث `route.test.ts`.
+  4. **صلاحيات `DockerSandbox`:** إضافة `#include <algorithm>`، ضبط صلاحية مجلد العمل المؤقت لتمكين المستخدم غير الجذري `65534:65534` من الكتابة أثناء التجميع فقط (يبقى `:ro` أثناء التشغيل)، واستخدام `PYTHONPYCACHEPREFIX=/tmp/pycache` و`PYTHONDONTWRITEBYTECODE=1` و`TMPDIR=/tmp` في `docker-compose.yml`، والتحقق من تركيب الملف عبر `g++ -std=c++20 -Wall -Wextra -Wpedantic -fsyntax-only`.
+  5. **مظهر محرر Monaco في الوضع الداكن:** إصلاح [`code-exercise-runner.tsx`](file:///d:/my-projects/Qalam/apps/web/src/components/code-exercise-runner.tsx) لقراءة `data-theme="dark"` و`prefers-color-scheme: dark` (بدل `.dark` غير المستخدمة في قلم) ومراقبة التبديل عبر `MutationObserver`.
+- **أسرار محلية:** توليد قيم عشوائية آمنة لـ `CRON_SECRET` و`EVALUATOR_TOKEN` في `apps/web/.env.local` (غير متتبَّع في git). تحديث [`docs/DEPLOYMENT.md`](file:///d:/my-projects/Qalam/docs/DEPLOYMENT.md) ليشمل الهجرات `011–013`.
+- **التحقق:**
+  - `npx tsc --build`, `tsc --noEmit -p apps/web/tsconfig.json`, `npm run lint`, `npm test` (**75 ملفًا، 427 اختبارًا ناجحًا**).
+  - `npm run build -w @qalam/web`: ✅ ناجح (38 مسارًا + Middleware).
+  - فحوصات HTTP الحية على المنفذ `3119`: `/api/cron/reminders` (بلا سر / بسر خاطئ) ← `401`، وبـ `CRON_SECRET` الصحيح ← `200 {"ok":true,"checked":0,...}`، `/api/admin/impact-export` ← `401`، `POST /api/lesson-position` ← `401`، `/` و`/practice` ← `200`.
+  - فحص المتصفح الحي (سطح مكتب `1280×800` وجوال `390×844`، فاتح وداكن) على `/`، `/paths`، `/library`، `/concepts`، `/review`، `/practice` (وظهر التمرينان المزروعان فعلًا)، `/dashboard`، `/achievements`، و`/about`: ✅ لا أخطاء كونسول، لا تمرير أفقي، تباين سليم وبقاء شعار القلم.
+- **ما لا يمكن تنفيذه من هذا الجهاز (يلزم حسابات/بنية خارجية):**
+  - إنشاء مفتاح `Resend` وتوثيق نطاق الإرسال لإضافة `RESEND_API_KEY` و`RESEND_FROM_EMAIL` (`PRD-14`).
+  - تشغيل حاوية Docker لـ `services/evaluator` (Docker غير مثبّت على الجهاز) وربط `EVALUATOR_URL` (`PRD-15`).
+  - نسخ `CRON_SECRET` و`EVALUATOR_TOKEN` و`NEXT_PUBLIC_SITE_URL` إلى إعدادات Vercel.
+  - الفحص التفاعلي الحي بعد تسجيل الدخول (تجربة YouTube IFrame API والمزامنة بين جهازين و«اسأل قلم» الحواري ولوحة `/admin/impact`).

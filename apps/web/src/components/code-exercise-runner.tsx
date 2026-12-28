@@ -25,6 +25,7 @@ interface MonacoEditorInstance {
 
 interface MonacoGlobal {
   editor: {
+    setTheme(themeName: string): void;
     create(
       container: HTMLElement,
       options: {
@@ -38,6 +39,13 @@ interface MonacoGlobal {
       },
     ): MonacoEditorInstance;
   };
+}
+
+function isDarkThemeActive(): boolean {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'dark') return true;
+  if (attr === 'light') return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
 declare global {
@@ -133,14 +141,14 @@ export function CodeExerciseRunner({
   useEffect(() => {
     let active = true;
     let subscription: { dispose(): void } | null = null;
+    let observer: MutationObserver | null = null;
 
     void loadMonaco().then((monaco) => {
       if (!active || !monaco || !editorHostRef.current) return;
-      const isDark = document.documentElement.classList.contains('dark');
       const instance = monaco.editor.create(editorHostRef.current, {
         value: starterCode,
         language: language === 'cpp' ? 'cpp' : 'python',
-        theme: isDark ? 'vs-dark' : 'vs',
+        theme: isDarkThemeActive() ? 'vs-dark' : 'vs',
         automaticLayout: true,
         minimap: { enabled: false },
         fontSize: 14,
@@ -149,12 +157,17 @@ export function CodeExerciseRunner({
       subscription = instance.onDidChangeModelContent(() => {
         setCode(instance.getValue());
       });
+      observer = new MutationObserver(() => {
+        monaco.editor.setTheme(isDarkThemeActive() ? 'vs-dark' : 'vs');
+      });
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       editorRef.current = instance;
       setMonacoReady(true);
     });
 
     return () => {
       active = false;
+      observer?.disconnect();
       subscription?.dispose();
       editorRef.current?.dispose();
       editorRef.current = null;

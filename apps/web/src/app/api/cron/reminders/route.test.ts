@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAuthorizedCronRequest } from './route';
+import { isAuthorizedCronRequest } from './auth';
 
 describe('isAuthorizedCronRequest (PRD-14)', () => {
   it('rejects missing secret or missing/wrong bearer token', () => {

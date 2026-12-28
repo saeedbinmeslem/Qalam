@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   AdminPolicy,
   Concept,
+  QuizQuestion,
+  createConceptId,
+  createLessonId,
+  createQuestionId,
   type ConceptId,
   type LearningPath,
   type PathId,
@@ -463,5 +467,61 @@ describe('المفاهيم', () => {
     expect((deps.concepts as FakeConcepts).store.size).toBe(1);
     await new DeletePathUseCase(deps).execute({ actor: admin, pathId });
     expect((deps.concepts as FakeConcepts).store.size).toBe(0);
+  });
+
+  it('نقل كورس إلى مفهوم جديد يحدّث quiz_questions.concept_id مع حفظ حالة الاعتماد', async () => {
+    const { deps, pathId, courseId, moduleId, conceptId } = await seeded();
+    const { conceptId: nextConceptId } = await new CreateConceptUseCase(deps).execute({
+      actor: admin,
+      pathId,
+      name: 'مفهوم جديد',
+      description: '',
+      level: 1,
+      prerequisiteIds: [],
+    });
+    const { lessonId } = await new AddLessonUseCase(deps).execute({
+      actor: admin,
+      pathId,
+      moduleId,
+      ...lessonFields,
+    });
+    const savedQuestions = new Map<string, QuizQuestion>();
+    const q = new QuizQuestion({
+      id: createQuestionId('q-move-1'),
+      lessonId: createLessonId(lessonId),
+      conceptId: createConceptId(conceptId),
+      prompt: 'سؤال تجريبي؟',
+      choices: ['أ', 'ب', 'ج'],
+      correctIndex: 0,
+      explanation: 'شرح',
+      status: 'approved',
+      origin: 'manual',
+    });
+    savedQuestions.set(q.id, q);
+
+    await new UpdateCourseUseCase({
+      ...deps,
+      questions: {
+        findById: async (id) => savedQuestions.get(id) ?? null,
+        findByLesson: async (lid) => [...savedQuestions.values()].filter((x) => x.lessonId === lid),
+        save: async (item) => {
+          savedQuestions.set(item.id, item);
+        },
+        delete: async (id) => {
+          savedQuestions.delete(id);
+        },
+      },
+    }).execute({
+      actor: admin,
+      pathId,
+      courseId,
+      conceptId: nextConceptId,
+      title: 'كورس منقول',
+      description: '',
+    });
+
+    const updated = savedQuestions.get('q-move-1')!;
+    expect(updated.conceptId).toBe(nextConceptId);
+    expect(updated.status).toBe('approved');
   });
 });

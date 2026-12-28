@@ -70,6 +70,11 @@ export class QuizQuestion {
     return this.with({ status: 'approved' });
   }
 
+  /** نقل السؤال لمفهوم جديد عند نقل الكورس الأب (يحافظ على حالة الاعتماد لأن محتوى السؤال لم يتغير) */
+  withConceptId(conceptId: ConceptId): QuizQuestion {
+    return this.with({ conceptId });
+  }
+
   /** تعديل المحتوى يعيد السؤال مسودة ليُراجَع من جديد */
   edit(content: { prompt: string; choices: string[]; correctIndex: number; explanation: string }): QuizQuestion {
     return this.with({ ...content, status: 'draft' });

@@ -13,6 +13,7 @@ import {
   createPathId,
 } from '@qalam/domain';
 import { NotFoundError } from '../../errors.js';
+import type { QuestionRepositoryPort } from '../../ports/question-repository.port.js';
 import { requireAdmin, loadPath, type AdminDeps, type AdminRequest } from './admin-deps.js';
 
 interface PathDetails {
@@ -179,9 +180,9 @@ export class AddCourseUseCase {
 }
 
 export class UpdateCourseUseCase {
-  constructor(private readonly deps: AdminDeps) {}
+  constructor(private readonly deps: AdminDeps & { questions?: QuestionRepositoryPort }) {}
 
-  /** يغيّر العنوان والوصف، وينقل الكورس إلى مفهوم آخر في المسار إن أُعطي conceptId */
+  /** يغيّر العنوان والوصف، وينقل الكورس إلى مفهوم آخر في المسار إن أُعطي conceptId مع مزامنة مفهوم أسئلة دروسه */
   async execute(
     request: AdminRequest & CourseDetails & { pathId: string; courseId: string; conceptId?: string },
   ): Promise<void> {
@@ -189,8 +190,9 @@ export class UpdateCourseUseCase {
     const path = await loadPath(this.deps.paths, request.pathId);
     const course = path.findCourse(createCourseId(request.courseId));
     if (!course) throw new NotFoundError('الكورس');
-    let conceptId = course.conceptId;
-    if (request.conceptId && request.conceptId !== course.conceptId) {
+    const previousConceptId = course.conceptId;
+    let conceptId = previousConceptId;
+    if (request.conceptId && request.conceptId !== previousConceptId) {
       const concept = await this.deps.concepts.findById(createConceptId(request.conceptId));
       if (!concept || concept.pathId !== path.id) throw new NotFoundError('المفهوم');
       conceptId = concept.id;
@@ -204,6 +206,19 @@ export class UpdateCourseUseCase {
       }),
     );
     await this.deps.paths.save(path);
+
+    // مزامنة concept_id في أسئلة اختبارات كل دروس الكورس عند نقله لمفهوم جديد (مع حفظ حالة الاعتماد)
+    if (conceptId !== previousConceptId && this.deps.questions) {
+      const lessons = course.modules.flatMap((m) => m.lessons);
+      for (const lesson of lessons) {
+        const list = await this.deps.questions.findByLesson(lesson.id);
+        for (const q of list) {
+          if (q.conceptId !== conceptId) {
+            await this.deps.questions.save(q.withConceptId(conceptId));
+          }
+        }
+      }
+    }
   }
 }
 

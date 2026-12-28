@@ -1,5 +1,6 @@
 #include "docker_sandbox.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -62,9 +63,24 @@ DockerSandbox::DockerSandbox(std::string cpp_image, std::string python_image)
 
 std::string DockerSandbox::prepare_workspace(const domain::Submission& submission) {
   std::string dir = make_temp_dir();
+  // Ensure unprivileged compiler user (65534:65534) can write compiled output in compile phase.
+  // Runtime phase mounts this directory strictly read-only (:ro).
+  std::error_code ec;
+  fs::permissions(
+      dir,
+      fs::perms::owner_all | fs::perms::group_all | fs::perms::others_all,
+      fs::perm_options::replace,
+      ec);
   const std::string filename = submission.language == domain::Language::Cpp ? "solution.cpp" : "solution.py";
-  std::ofstream out(fs::path(dir) / filename, std::ios::binary);
+  const auto code_path = fs::path(dir) / filename;
+  std::ofstream out(code_path, std::ios::binary);
   out << submission.student_code;
+  out.close();
+  fs::permissions(
+      code_path,
+      fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read,
+      fs::perm_options::replace,
+      ec);
   return dir;
 }
 
@@ -95,7 +111,7 @@ domain::CompilationResult DockerSandbox::compile_or_check(
   if (submission.language == domain::Language::Cpp) {
     cmd << "g++ -std=c++20 -O2 -Wall -Wextra solution.cpp -o solution";
   } else {
-    cmd << "python3 -m py_compile solution.py";
+    cmd << "env PYTHONPYCACHEPREFIX=/tmp/pycache python3 -m py_compile solution.py";
   }
   cmd << " > /dev/null 2> " << shell_quote(err_file.string());
 
@@ -141,7 +157,7 @@ ports::SandboxRunResult DockerSandbox::run_test(const ports::SandboxRunRequest& 
   if (request.language == domain::Language::Cpp) {
     cmd << "./solution";
   } else {
-    cmd << "python3 -I solution.py";
+    cmd << "env PYTHONDONTWRITEBYTECODE=1 python3 -I solution.py";
   }
   cmd << " < " << shell_quote(in_file.string())
       << " > " << shell_quote(out_file.string())

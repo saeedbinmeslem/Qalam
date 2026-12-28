@@ -65,11 +65,29 @@ export class SupabaseAdminAnalyticsRepository implements AdminAnalyticsRepositor
   constructor(private readonly client: SupabaseDataClient) {}
 
   async listAllEvents(): Promise<LearningEvent[]> {
-    const { data, error } = await this.client
-      .from('learning_events')
-      .select('user_id, type, payload, occurred_at');
-    if (error) throw new Error(`تعذّرت قراءة أحداث قياس الأثر: ${error.message}`);
-    return ((data ?? []) as EventRow[]).map(
+    // PostgREST يحدّ الرد بـ 1000 صف افتراضيًا؛ نمرّر عبر صفحات من 1000 صف عندما يتوفر range
+    const pageSize = 1000;
+    const allRows: EventRow[] = [];
+    let from = 0;
+    while (true) {
+      const query = this.client
+        .from('learning_events')
+        .select('user_id, type, payload, occurred_at') as unknown as {
+        range?: (start: number, end: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
+      } & PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
+
+      const hasRange = typeof query.range === 'function';
+      const { data, error } = hasRange
+        ? await query.range!(from, from + pageSize - 1)
+        : await query;
+      if (error) throw new Error(`تعذّرت قراءة أحداث قياس الأثر: ${error.message}`);
+      const batch = (data ?? []) as EventRow[];
+      allRows.push(...batch);
+      if (!hasRange || batch.length < pageSize) break;
+      from += pageSize;
+    }
+
+    return allRows.map(
       (row) =>
         new LearningEvent({
           userId: row.user_id,
