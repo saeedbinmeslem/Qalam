@@ -4,10 +4,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends cmake && rm -rf
 COPY CMakeLists.txt ./
 COPY src ./src
 COPY tests ./tests
-RUN cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build --output-on-failure
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 1 && ctest --test-dir build --output-on-failure
 
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates coreutils docker.io libstdc++6 && rm -rf /var/lib/apt/lists/*
+FROM gcc:14 AS runtime
+# Matches the exact GLIBC/libstdc++ ABI of the builder stage and installs only the Docker CLI (host daemon via /var/run/docker.sock).
+RUN apt-get update && (apt-get install -y --no-install-recommends docker-cli || apt-get install -y --no-install-recommends docker.io) && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app/build/qalam_evaluator /usr/local/bin/qalam_evaluator
 ENV PORT=8080
 ENV EVALUATOR_CPP_IMAGE=gcc:14

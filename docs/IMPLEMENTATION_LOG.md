@@ -1120,3 +1120,15 @@ Qalam/
   - تشغيل حاوية Docker لـ `services/evaluator` (Docker غير مثبّت على الجهاز) وربط `EVALUATOR_URL` (`PRD-15`).
   - نسخ `CRON_SECRET` و`EVALUATOR_TOKEN` و`NEXT_PUBLIC_SITE_URL` إلى إعدادات Vercel.
   - الفحص التفاعلي الحي بعد تسجيل الدخول (تجربة YouTube IFrame API والمزامنة بين جهازين و«اسأل قلم» الحواري ولوحة `/admin/impact`).
+
+## الخطوة 48: تشغيل واختبار `services/evaluator` حيًا في Docker وإصلاح 3 أخطاء تشغيل فعلية (2026-12-29)
+- **التشغيل الحي على Docker Desktop 29.10.2 (Windows / WSL2، ~1.7GB RAM):**
+  - تم تحميل `python:3.12-slim` و`gcc:14`، وتثبيت `cloudflared 2026.12.2` لرابط HTTPS المجاني، وإنشاء `services/evaluator/.env` (غير متتبَّع في git) بنفس `EVALUATOR_TOKEN` الموجود في `apps/web/.env.local`.
+- **إصلاحات حرجة مكتشفة بالتشغيل الحي:**
+  1. **تعارض ABI في [`services/evaluator/Dockerfile`](file:///d:/my-projects/Qalam/services/evaluator/Dockerfile):** صورة `gcc:14` مبنية على Debian Trixie (`GLIBC_2.38` / `GLIBCXX_3.4.32`) بينما كانت مرحلة التشغيل `debian:bookworm-slim` (`GLIBC 2.36`). استُبدلت مرحلة التشغيل بـ `FROM gcc:14 AS runtime` مع تثبيت `docker-cli` فقط (بدل حزمة `docker.io` الكاملة) وتحديد `-j 1` في `cmake --build` لتفادي امتلاء الذاكرة على الأجهزة محدودة RAM.
+  2. **خاصية `noexec` على `/tmp` و`/var/tmp` في Docker Desktop:** كان `./solution` يفشل بـ `EXIT=126 permission denied`. حُوِّلت مساحة العمل في [`docker-compose.yml`](file:///d:/my-projects/Qalam/services/evaluator/docker-compose.yml) و[`docker_sandbox.cpp`](file:///d:/my-projects/Qalam/services/evaluator/src/adapters/docker_sandbox.cpp) إلى **Docker Named Volume (`ext4`)** مع عزل كل محاولة عبر `volume-subpath` وصلاحية `0711` للمجلد الأب لمنع استعراض مجلدات المحاولات الأخرى (`readonly` أثناء التشغيل).
+  3. **دقة المهلة الزمنية:** نقل `timeout --signal=KILL <wall_s>s` إلى داخل الحاوية نفسها مع `--pids-limit=2` (العملية 1 = `timeout`، العملية 2 = كود الطالب، أي **0** تفريعات إضافية لمنع Fork Bombs) ورفع مهلة التجميع إلى `45s` لاستيعاب بدء الحاوية البارد على الأجهزة البطيئة.
+- **التحقق الحي داخل Docker:**
+  - `ctest` داخل مرحلة البناء في Linux: ✅ `100% tests passed, 0 tests failed out of 1`.
+  - `GET http://localhost:8080/health`: ✅ `{"status":"ok","languages":["python","cpp"]}`.
+  - **جميع الاختبارات الحية الـ 9 داخل Docker نجحت:** رفض الطلب بلا رمز (`401`)، رفض `allow_network=true`، Python مقبول (`3/3` مع إخفاء مخرجات الحالة المخفية)، Python `division_by_zero`، Python حلقة لا نهائية (`TLE` / `infinite_loop`)، Python منع الإنترنت داخل الساندبوكس، Python Fork Bomb محجوب (`--pids-limit=2`)، C++ `is_prime` مقبول (`5/5`)، وC++ `compile_error` (`syntax_error`).

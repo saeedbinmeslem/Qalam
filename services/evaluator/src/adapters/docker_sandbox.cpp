@@ -17,11 +17,47 @@ namespace fs = std::filesystem;
 namespace qalam::evaluator::adapters {
 namespace {
 
+std::string shell_quote(const std::string& value) {
+  std::string out = "'";
+  for (char c : value) {
+    if (c == '\'') out += "'\\''";
+    else out.push_back(c);
+  }
+  out.push_back('\'');
+  return out;
+}
+
+std::string work_volume_name() {
+  const char* v = std::getenv("EVALUATOR_WORK_VOLUME");
+  return (v && *v) ? std::string(v) : std::string();
+}
+
+std::string mount_flag(const std::string& workspace_dir, bool read_only) {
+  const std::string vol = work_volume_name();
+  if (!vol.empty()) {
+    const std::string subdir = fs::path(workspace_dir).filename().string();
+    std::ostringstream out;
+    out << "--mount " << shell_quote("type=volume,src=" + vol + ",dst=/work,volume-subpath=" + subdir + (read_only ? ",readonly" : ""));
+    return out.str();
+  }
+  return "-v " + shell_quote(workspace_dir + (read_only ? ":/work:ro" : ":/work:rw"));
+}
+
 std::string make_temp_dir() {
   std::random_device rd;
   std::ostringstream name;
   name << "qalam-eval-" << std::hex << rd() << '-' << rd();
-  auto dir = fs::temp_directory_path() / name.str();
+  const char* custom_base = std::getenv("EVALUATOR_WORK_DIR");
+  const fs::path base = (custom_base && *custom_base) ? fs::path(custom_base) : fs::path("/var/lib/qalam-eval");
+  std::error_code ec;
+  fs::create_directories(base, ec);
+  // 0711 prevents directory listing across submissions while allowing subpath traversal
+  fs::permissions(
+      base,
+      fs::perms::owner_all | fs::perms::group_exec | fs::perms::others_exec,
+      fs::perm_options::replace,
+      ec);
+  auto dir = base / name.str();
   fs::create_directories(dir);
   return dir.string();
 }
@@ -33,16 +69,6 @@ std::string read_file_capped(const fs::path& path, std::size_t max_bytes) {
   in.read(buf.data(), static_cast<std::streamsize>(max_bytes));
   buf.resize(static_cast<std::size_t>(in.gcount()));
   return buf;
-}
-
-std::string shell_quote(const std::string& value) {
-  std::string out = "'";
-  for (char c : value) {
-    if (c == '\'') out += "'\\''";
-    else out.push_back(c);
-  }
-  out.push_back('\'');
-  return out;
 }
 
 int extract_exit_code(int raw_status) {
@@ -98,14 +124,14 @@ domain::CompilationResult DockerSandbox::compile_or_check(
   const std::string image = submission.language == domain::Language::Cpp ? cpp_image_ : python_image_;
 
   std::ostringstream cmd;
-  cmd << "timeout --signal=KILL 15s docker run --rm "
+  cmd << "timeout --signal=KILL 45s docker run --rm "
       << "--network=none "
       << "--cap-drop=ALL --security-opt=no-new-privileges "
       << "--user 65534:65534 "
       << "--pids-limit=32 "
       << "--memory=256m --memory-swap=256m --cpus=1 "
       << "--tmpfs /tmp:rw,noexec,nosuid,size=64m "
-      << "-v " << shell_quote(workspace_dir + ":/work:rw") << " -w /work "
+      << mount_flag(workspace_dir, false) << " -w /work "
       << shell_quote(image) << ' ';
 
   if (submission.language == domain::Language::Cpp) {
@@ -140,19 +166,23 @@ ports::SandboxRunResult DockerSandbox::run_test(const ports::SandboxRunRequest& 
 
   const int mem_mb = request.limits.max_memory_mb > 0 ? request.limits.max_memory_mb : 128;
   const int wall_s = std::max(1, (request.limits.max_wall_time_ms + 999) / 1000);
+  // Allow Docker container startup overhead outside while enforcing exact student wall_s inside.
+  // PID limit = 2: PID 1 is `timeout`, PID 2 is the student process -> 0 extra forks allowed (blocks fork bombs).
+  const int outer_s = wall_s + 20;
   const std::string image = request.language == domain::Language::Cpp ? cpp_image_ : python_image_;
 
   std::ostringstream cmd;
-  cmd << "timeout --signal=KILL " << wall_s << "s docker run --rm -i "
+  cmd << "timeout --signal=KILL " << outer_s << "s docker run --rm -i "
       << "--network=none "
       << "--read-only "
       << "--cap-drop=ALL --security-opt=no-new-privileges "
       << "--user 65534:65534 "
-      << "--pids-limit=1 "
+      << "--pids-limit=2 "
       << "--memory=" << mem_mb << "m --memory-swap=" << mem_mb << "m --cpus=1 "
       << "--tmpfs /tmp:rw,noexec,nosuid,size=32m "
-      << "-v " << shell_quote(request.working_dir + ":/work:ro") << " -w /work "
-      << shell_quote(image) << ' ';
+      << mount_flag(request.working_dir, true) << " -w /work "
+      << shell_quote(image) << ' '
+      << "timeout --signal=KILL " << wall_s << "s ";
 
   if (request.language == domain::Language::Cpp) {
     cmd << "./solution";
